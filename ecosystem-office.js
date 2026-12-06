@@ -1,4 +1,4 @@
-/* TeachMate ecosystem operations UI */
+/* TeachMate ecosystem operations UI — development branch. */
 (function(){
 'use strict';
 var API=window.TEACHMATE_ECOSYSTEM_API||'https://YOUR-DEPLOYED-ECOSYSTEM-BACKEND';
