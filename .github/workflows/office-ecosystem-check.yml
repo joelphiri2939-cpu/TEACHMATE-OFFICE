@@ -1,0 +1,20 @@
+name: Office ecosystem checks
+on:
+  push:
+    paths:
+      - 'ecosystem-office.js'
+      - 'student-portal.html'
+  pull_request:
+    paths:
+      - 'ecosystem-office.js'
+      - 'student-portal.html'
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check ecosystem-office.js
+      - run: node --input-type=module --check < <(awk '/<script type="module">/{flag=1;next}/<\/script>/{flag=0}flag' student-portal.html)
