@@ -1,24 +1,16 @@
 /*
- * TeachMate Office — student homework integration
- *
- * Uses the already initialized default Firebase app from index.html.
- * Both TeachMate and Office call the same Render homework service.
- * No R2 secrets are present in this browser file.
+ * TeachMate Office — student homework integration.
+ * Identity/session handling is delegated to homework-identity.js.
  */
-import { getApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
-import {
-  getAuth, signInWithCustomToken, onAuthStateChanged, signOut
-} from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
+import { createHomeworkIdentity } from './homework-identity.js';
 
 (function (global) {
   'use strict';
 
   const RENDER_URL = 'https://teachmate-homework.onrender.com';
-  const auth = getAuth(getApp());
-  let identityCache = null;
+  const identityManager = createHomeworkIdentity({ renderUrl: RENDER_URL });
+  const auth = identityManager.auth;
   let mounted = null;
-  let signingIn = false;
-  let suppressAuthUid = null;
   let opened = false;
 
   function makeError(data, status) {
@@ -28,43 +20,22 @@ import {
     return error;
   }
 
-  async function readIdentity(user) {
-    if (!user) return null;
-    const token = await user.getIdTokenResult();
-    const c = token.claims || {};
-    if (c.role !== 'student' || !c.schoolId || !c.studentId || !c.classId) return null;
-    return {
-      uid: user.uid,
-      role: 'student',
-      schoolId: String(c.schoolId),
-      studentId: String(c.studentId),
-      classId: String(c.classId),
-      name: String(c.name || 'Student'),
-      className: String(c.className || c.classId),
-      schoolName: String(c.schoolName || '')
-    };
-  }
-
   async function api(path, options) {
     options = options || {};
-    const user = auth.currentUser;
-    if (!user) throw makeError({ code: 'auth', error: 'Please sign in again.' }, 401);
-
-    async function send(forceRefresh) {
-      const token = await user.getIdToken(!!forceRefresh);
-      const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
-      const init = { method: options.method || 'GET', headers, credentials: 'omit', cache: 'no-store' };
-      if (options.body !== undefined) {
-        headers['Content-Type'] = 'application/json';
-        init.body = JSON.stringify(options.body);
-      }
-      return fetch(RENDER_URL + path, init);
+    const token = await identityManager.getIdToken(false);
+    const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+    const init = { method: options.method || 'GET', headers, credentials: 'omit', cache: 'no-store' };
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(options.body);
     }
-
     let response;
     try {
-      response = await send(false);
-      if (response.status === 401) response = await send(true);
+      response = await fetch(RENDER_URL + path, init);
+      if (response.status === 401) {
+        headers.Authorization = 'Bearer ' + await identityManager.getIdToken(true);
+        response = await fetch(RENDER_URL + path, init);
+      }
     } catch (cause) {
       const error = makeError({ code: 'network', error: 'Could not reach the shared homework service.' });
       error.cause = cause;
@@ -77,83 +48,54 @@ import {
   }
 
   const authService = {
-    currentIdentity: function () { return identityCache; },
-    onChange: function (callback) {
-      return onAuthStateChanged(auth, async function (user) {
-        try { identityCache = await readIdentity(user); }
-        catch (_) { identityCache = null; }
-        if (signingIn || (user && user.uid === suppressAuthUid)) {
-          if (user && user.uid === suppressAuthUid) suppressAuthUid = null;
-          return;
-        }
-        callback(identityCache);
+    currentIdentity: () => identityManager.getIdentity(),
+    onChange: callback => {
+      let active = true;
+      identityManager.initialize().then(() => {
+        if (active) callback(identityManager.getIdentity());
+      }).catch(() => {
+        if (active) callback(null);
       });
+      const unsubscribe = identityManager.onIdentityChanged(value => {
+        if (active) callback(value);
+      }, false);
+      return () => { active = false; unsubscribe(); };
     },
-    refresh: async function () {
-      if (!auth.currentUser) throw makeError({ code: 'auth' }, 401);
-      await auth.currentUser.getIdToken(true);
-      identityCache = await readIdentity(auth.currentUser);
-    },
-    signIn: async function (credentials) {
-      const response = await fetch(RENDER_URL + '/homework/student-auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        credentials: 'omit',
-        cache: 'no-store',
-        body: JSON.stringify(credentials)
-      });
-      let data = {};
-      try { data = await response.json(); } catch (_) {}
-      if (!response.ok || !data.customToken) throw makeError(data, response.status);
-      signingIn = true;
-      try {
-        const result = await signInWithCustomToken(auth, data.customToken);
-        identityCache = await readIdentity(result.user);
-        suppressAuthUid = result.user.uid;
-        if (!identityCache) throw makeError({ code: 'forbidden', error: 'The student account could not be verified.' }, 403);
-        return identityCache;
-      } finally {
-        signingIn = false;
-      }
-    },
-    signOut: async function () {
-      identityCache = null;
-      await signOut(auth);
-    }
+    refresh: async () => identityManager.refresh(),
+    signIn: credentials => identityManager.signIn(credentials),
+    signOut: () => identityManager.signOut()
   };
 
   const services = {
     auth: authService,
     firebaseAuth: auth,
+    identity: identityManager,
     data: {
-      listAssignments: async function (args) {
+      listAssignments: async args => {
         const params = new URLSearchParams({ limit: String(args && args.limit || 20) });
         if (args && args.cursor) params.set('cursor', args.cursor);
         return api('/homework/assignments?' + params.toString());
       },
-      getAssignment: async function (id) {
+      getAssignment: async id => {
         const result = await api('/homework/assignments/' + encodeURIComponent(id));
         return result.assignment;
       },
-      // homework.js replaces these with its authenticated Render/R2 bridge at mount.
-      getResource: function () { return Promise.reject(makeError({ code: 'not_ready' })); },
-      getDiagram: function () { return Promise.reject(makeError({ code: 'not_ready' })); }
+      getResource: () => Promise.reject(makeError({ code: 'not_ready' })),
+      getDiagram: () => Promise.reject(makeError({ code: 'not_ready' }))
     },
     submissions: {
-      listMine: async function () {
+      listMine: async () => {
         const result = await api('/homework/submissions');
         return result.submissions || [];
       },
-      loadDraft: async function (assignmentId) {
+      loadDraft: async assignmentId => {
         const result = await api('/homework/drafts/' + encodeURIComponent(assignmentId));
         return result.draft;
       },
-      saveDraft: function (assignmentId, draft) {
-        return api('/homework/drafts/' + encodeURIComponent(assignmentId), { method: 'PUT', body: draft });
-      },
-      // The Render bridge in homework.js replaces this with POST /homework/submissions.
-      submit: function () { return Promise.reject(makeError({ code: 'not_ready', error: 'Submission service is not connected.' })); },
-      getSubmission: async function (assignmentId, submissionId) {
+      saveDraft: (assignmentId, draft) =>
+        api('/homework/drafts/' + encodeURIComponent(assignmentId), { method: 'PUT', body: draft }),
+      submit: () => Promise.reject(makeError({ code: 'not_ready', error: 'Submission service is not connected.' })),
+      getSubmission: async (assignmentId, submissionId) => {
         const result = await api('/homework/submissions/' + encodeURIComponent(assignmentId) + '/' + encodeURIComponent(submissionId));
         return result.submission;
       }
@@ -172,14 +114,17 @@ import {
     if (mounted || (global.TMHomework && global.TMHomework.isMounted())) return mounted;
     if (!global.TMHomework) throw new Error('Student homework module did not load. Refresh the page.');
 
-    if (user) identityCache = await readIdentity(user);
+    if (user && auth.currentUser && user.uid !== auth.currentUser.uid) {
+      throw makeError({ code: 'account_changed', error: 'The signed-in account changed. Reopen student homework.' }, 409);
+    }
+    await identityManager.initialize();
     mounted = await global.TMHomework.mount({
       container: 'student-homework-root',
-      services: services,
-      identity: identityCache,
+      services,
+      identity: identityManager.getIdentity(),
       render: {
         backendUrl: RENDER_URL,
-        auth: auth,
+        auth,
         enableSubmissionEndpoint: true
       }
     });
@@ -187,8 +132,8 @@ import {
   }
 
   const button = document.getElementById('student-homework-btn');
-  if (button) button.addEventListener('click', function () {
-    open(auth.currentUser).catch(function (error) {
+  if (button) button.addEventListener('click', () => {
+    open(auth.currentUser).catch(error => {
       const notice = document.getElementById('notice');
       if (notice) {
         notice.className = 'notice err';
@@ -199,9 +144,10 @@ import {
   });
 
   global.TMOfficeHomework = Object.freeze({
-    open: open,
-    isOpen: function () { return opened; },
-    renderUrl: RENDER_URL
+    open,
+    isOpen: () => opened,
+    renderUrl: RENDER_URL,
+    identity: identityManager
   });
   global.dispatchEvent(new Event('tm-office-homework-ready'));
 })(window);
