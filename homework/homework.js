@@ -567,16 +567,68 @@
     }
     function busy(btn, on, label) { g.busy = on; btn.disabled = on; btn.textContent = on ? 'Please wait…' : label; }
 
+    function verificationRow(box, button) {
+      var row = h('div', { class: 'tmhw-verify-row' }, box, button);
+      row.style.cssText = 'display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;';
+      box.style.flex = '1 1 190px';
+      button.style.cssText = 'min-height:44px;padding:0 14px;white-space:nowrap;';
+      return row;
+    }
+    function verifySchool(codeInput, button, messageNode) {
+      var value = norm(codeInput.value).toUpperCase();
+      if (!value) { messageNode.textContent = 'Enter your school code first.'; return; }
+      if (!c.svc.auth.verifySchoolCode) { messageNode.textContent = 'School verification is not available. Please try again later.'; return; }
+      button.disabled = true; button.textContent = 'Checking…'; messageNode.textContent = '';
+      c.call(function () { return c.svc.auth.verifySchoolCode(value); }).then(function (result) {
+        if (!c.alive) return;
+        g.verifiedSchool = { code: value, id: result.school.id, name: result.school.name };
+        g.verifiedStudent = null;
+        messageNode.textContent = 'Verified: ' + result.school.name;
+        messageNode.className = 'tmhw-hint tmhw-verify-ok';
+      }).catch(function (err) {
+        g.verifiedSchool = null; g.verifiedStudent = null;
+        var info = classify(err);
+        messageNode.textContent = info.code === 'rate_limited' ? info.message : (info.retryable ? info.message : 'We could not verify an active school with that code.');
+        messageNode.className = 'tmhw-hint tmhw-verify-error';
+      }).finally(function () { button.disabled = false; button.textContent = 'Verify school'; });
+    }
+    function verifyStudent(codeInput, idInput, button, messageNode) {
+      var codeValue = norm(codeInput.value).toUpperCase(), idValue = norm(idInput.value);
+      if (!g.verifiedSchool || g.verifiedSchool.code !== codeValue) { messageNode.textContent = 'Verify the school code first.'; return; }
+      if (!idValue) { messageNode.textContent = 'Enter your Student ID first.'; return; }
+      if (!c.svc.auth.verifyStudentId) { messageNode.textContent = 'Student verification is not available. Please try again later.'; return; }
+      button.disabled = true; button.textContent = 'Checking…'; messageNode.textContent = '';
+      c.call(function () { return c.svc.auth.verifyStudentId(codeValue, idValue); }).then(function (result) {
+        if (!c.alive) return;
+        g.verifiedStudent = { code: codeValue, id: idValue, student: result.student };
+        messageNode.textContent = 'Student verified: ' + result.student.name + (result.student.activated ? ' · Account activated' : ' · Account not yet activated');
+        messageNode.className = 'tmhw-hint tmhw-verify-ok';
+      }).catch(function (err) {
+        g.verifiedStudent = null;
+        var info = classify(err);
+        messageNode.textContent = info.retryable ? info.message : 'We could not match that Student ID to this school. Check the ID issued by your school.';
+        messageNode.className = 'tmhw-hint tmhw-verify-error';
+      }).finally(function () { button.disabled = false; button.textContent = 'Verify Student ID'; });
+    }
+
     if (g.mode === 'signin') {
       var code = field('schoolCode', 'School code', { auto: 'organization', max: 24 });
-      var sid = field('studentLoginId', 'Student ID', { auto: 'username', max: 40 });
+      var sid = field('studentLoginId', 'Student ID', { auto: 'username', max: 64 });
       var pw = field('password', 'Password', { type: 'password', auto: 'current-password', max: 100 });
+      var schoolNote = h('span', { class: 'tmhw-hint', text: '' });
+      var studentNote = h('span', { class: 'tmhw-hint', text: '' });
+      var schoolBtn = h('button', { class: 'tmhw-btn', type: 'button', onclick: function () { verifySchool(code.input, schoolBtn, schoolNote); } }, 'Verify school');
+      var studentBtn = h('button', { class: 'tmhw-btn', type: 'button', onclick: function () { verifyStudent(code.input, sid.input, studentBtn, studentNote); } }, 'Verify Student ID');
+      code.input.addEventListener('input', function () { g.verifiedSchool = null; g.verifiedStudent = null; schoolNote.textContent = ''; studentNote.textContent = ''; });
+      sid.input.addEventListener('input', function () { g.verifiedStudent = null; studentNote.textContent = ''; });
       var btn = h('button', { class: 'tmhw-btn tmhw-btn-primary tmhw-btn-block', type: 'submit' }, 'Sign in');
       var form = h('form', { novalidate: true, onsubmit: function (e) {
         e.preventDefault();
         if (g.busy) return;
         var v = { schoolCode: norm(code.input.value).toUpperCase(), studentLoginId: norm(sid.input.value), password: pw.input.value };
         if (!v.schoolCode || !v.studentLoginId || !v.password) return say('error', 'Enter your school code, student ID and password.');
+        if (!g.verifiedSchool || g.verifiedSchool.code !== v.schoolCode) return say('error', 'Verify your school code before signing in.');
+        if (!g.verifiedStudent || g.verifiedStudent.code !== v.schoolCode || g.verifiedStudent.id !== v.studentLoginId) return say('error', 'Verify your actual Student ID before signing in.');
         if (!c.online) return say('error', 'You are offline. Connect to the internet to sign in.');
         say('', ''); busy(btn, true, 'Sign in');
         c.call(function () { return c.svc.auth.signIn(v); }).then(function (identity) {
@@ -591,11 +643,52 @@
           var info = classify(err);
           say('error', info.code === 'forbidden' || info.code === 'auth' || info.code === 'not_found' ? 'The school code, student ID or password is not correct.' : info.message);
         });
-      } }, code.box, sid.box, pw.box, btn,
+      } }, verificationRow(code.box, schoolBtn), schoolNote, verificationRow(sid.box, studentBtn), studentNote, pw.box, btn,
+        h('div', { class: 'tmhw-center' }, h('button', { class: 'tmhw-link', type: 'button', onclick: function () { c.showGate('activate'); } }, 'First time here? Activate your account')),
         h('div', { class: 'tmhw-center' }, h('button', { class: 'tmhw-link', type: 'button', onclick: function () { c.showGate('forgot'); } }, 'Forgot your password?')));
       card.appendChild(h('h1', { class: 'tmhw-h1', text: 'Welcome back' }));
-      card.appendChild(h('p', { class: 'tmhw-muted', text: 'Sign in with the student ID your school gave you.' }));
+      card.appendChild(h('p', { class: 'tmhw-muted', text: 'Verify your school and enter the Student ID already issued by your school.' }));
       card.appendChild(notice); card.appendChild(form);
+    } else if (g.mode === 'activate') {
+      var acode = field('schoolCode', 'School code', { auto: 'organization', max: 24 });
+      var aid = field('studentId', 'Official Student ID', { auto: 'username', max: 64 });
+      var activation = field('activationCode', 'One-time activation code', { auto: 'one-time-code', max: 40 });
+      var ap1 = field('newPassword', 'Create password', { type: 'password', auto: 'new-password', max: 100 });
+      var ap2 = field('confirmPassword', 'Confirm password', { type: 'password', auto: 'new-password', max: 100 });
+      var aschoolNote = h('span', { class: 'tmhw-hint', text: '' });
+      var astudentNote = h('span', { class: 'tmhw-hint', text: '' });
+      var aschoolBtn = h('button', { class: 'tmhw-btn', type: 'button', onclick: function () { verifySchool(acode.input, aschoolBtn, aschoolNote); } }, 'Verify school');
+      var astudentBtn = h('button', { class: 'tmhw-btn', type: 'button', onclick: function () { verifyStudent(acode.input, aid.input, astudentBtn, astudentNote); } }, 'Verify Student ID');
+      acode.input.addEventListener('input', function () { g.verifiedSchool = null; g.verifiedStudent = null; aschoolNote.textContent = ''; astudentNote.textContent = ''; });
+      aid.input.addEventListener('input', function () { g.verifiedStudent = null; astudentNote.textContent = ''; });
+      var activateBtn = h('button', { class: 'tmhw-btn tmhw-btn-primary tmhw-btn-block', type: 'submit' }, 'Activate account');
+      var activateForm = h('form', { novalidate: true, onsubmit: function (e) {
+        e.preventDefault();
+        if (g.busy) return;
+        var data = { schoolCode: norm(acode.input.value).toUpperCase(), studentId: norm(aid.input.value), activationCode: norm(activation.input.value).toUpperCase(), password: ap1.input.value };
+        if (!g.verifiedSchool || g.verifiedSchool.code !== data.schoolCode) return say('error', 'Verify your school code first.');
+        if (!g.verifiedStudent || g.verifiedStudent.code !== data.schoolCode || g.verifiedStudent.id !== data.studentId) return say('error', 'Verify your actual Student ID first.');
+        if (!data.activationCode) return say('error', 'Enter the one-time activation code given to you by your school.');
+        if (data.password.length < MIN_PASSWORD) return say('error', 'Your password needs at least ' + MIN_PASSWORD + ' characters.');
+        if (data.password !== ap2.input.value) return say('error', 'The two passwords do not match.');
+        if (!c.online) return say('error', 'You are offline. Connect to the internet and try again.');
+        busy(activateBtn, true, 'Activate account'); say('', '');
+        c.call(function () { return c.svc.auth.activateAccount(data); }).then(function (identity) {
+          if (!c.alive) return;
+          var problem = checkIdentity(identity || c.svc.auth.currentIdentity());
+          if (problem) { busy(activateBtn, false, 'Activate account'); return say('error', problem); }
+          c.teardownSession(); c.enter(identity || c.svc.auth.currentIdentity());
+        }).catch(function (err) {
+          if (err.stale || !c.alive) return;
+          busy(activateBtn, false, 'Activate account');
+          var info = classify(err);
+          say('error', info.code === 'rate_limited' ? info.message : (info.retryable ? info.message : 'We could not activate this account. Check your details or ask your school for a new activation code.'));
+        });
+      } }, verificationRow(acode.box, aschoolBtn), aschoolNote, verificationRow(aid.box, astudentBtn), astudentNote, activation.box, ap1.box, ap2.box, activateBtn,
+        h('div', { class: 'tmhw-center' }, h('button', { class: 'tmhw-link', type: 'button', onclick: function () { c.showGate('signin'); } }, 'Back to sign in')));
+      card.appendChild(h('h1', { class: 'tmhw-h1', text: 'Activate your homework account' }));
+      card.appendChild(h('p', { class: 'tmhw-muted', text: 'Use the one-time code supplied privately by your school, then create your own password.' }));
+      card.appendChild(notice); card.appendChild(activateForm);
     } else if (g.mode === 'forgot') {
       var code2 = field('schoolCode', 'School code', { max: 24 });
       var sid2 = field('studentLoginId', 'Student ID', { max: 40 });
