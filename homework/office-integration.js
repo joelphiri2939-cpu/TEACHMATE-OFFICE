@@ -63,6 +63,9 @@ import { createHomeworkIdentity } from './homework-identity.js';
     },
     refresh: async () => identityManager.refresh(),
     signIn: credentials => identityManager.signIn(credentials),
+    verifySchoolCode: code => identityManager.verifySchoolCode(code),
+    verifyStudentId: (code, id) => identityManager.verifyStudentId(code, id),
+    activateAccount: data => identityManager.activateAccount(data),
     signOut: () => identityManager.signOut()
   };
 
