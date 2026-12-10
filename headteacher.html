@@ -2614,7 +2614,7 @@ async function loadStudentDetails(studentId) {
         const schoolSnap = await getDoc(doc(db, 'schools', schoolId));
         const schoolCode = schoolSnap.exists() ? String(schoolSnap.data().schoolCode || '') : '';
         passwordInput.value = '';
-        credentialStatus.textContent = 'Login enabled. School code: ' + (schoolCode || 'ask your school office') + ' · Student ID: ' + studentId + '. Give the student their new password privately.';
+        credentialStatus.textContent = 'Login enabled. School code: ' + (schoolCode || 'ask your school office') + ' · Student login ID: ' + (result.studentLoginId || studentId) + '. Give the student their new password privately.';
         credentialStatus.style.color = 'var(--ok)';
       } catch (error) {
         credentialStatus.textContent = error.message || 'Could not configure this student login. Try again.';
