@@ -191,4 +191,5 @@ import {
     isOpen: function () { return opened; },
     renderUrl: RENDER_URL
   });
+  global.dispatchEvent(new Event('tm-office-homework-ready'));
 })(window);
