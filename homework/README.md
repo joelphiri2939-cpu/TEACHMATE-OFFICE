@@ -76,13 +76,13 @@ Class matching currently compares the assignment's published `className` to the 
 
 Submission records are separate documents under:
 
-`schools/{schoolId}/students/{studentId}/homeworkSubmissions/{submissionId}`
+`schools/{schoolId}/students/{studentId}/homeworkSubmissions/{assignmentId}`
 
 Drafts are separate documents under:
 
 `schools/{schoolId}/students/{studentId}/homeworkDrafts/{assignmentId}`
 
-The backend uses Firestore Admin SDK operations for these writes, so student writes do not require broad client-side write permissions.
+The backend uses Firestore Admin SDK operations for these writes, so student writes do not require broad client-side write permissions. There is one accepted submission per student per assignment; the stable submission ID is stored inside that assignment-keyed record and reused for safe retries.
 
 ## Firestore security requirement
 
