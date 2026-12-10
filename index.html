@@ -409,8 +409,14 @@ async function route(user, expect){
       return softSignOut('That is a ' + ROLE_WORD[u.role] + ' account. Choose "Switch role", then "' + (u.role === 'admin' ? 'I am a school admin' : 'I am the head teacher') + '".', 'warn');
     }
     if (u.role === 'student'){
-      if (window.TMOfficeHomework) return window.TMOfficeHomework.open(user);
-      return softSignOut('The student homework module has not loaded. Refresh the page and try again.', 'warn');
+      if (!window.TMOfficeHomework) {
+        await new Promise(resolve => window.addEventListener('tm-office-homework-ready', resolve, { once: true }));
+      }
+      if (!window.TMOfficeHomework) return softSignOut('The student homework module could not be loaded. Refresh the page and try again.', 'warn');
+      await window.TMOfficeHomework.open(user);
+      routing = false;
+      overlay(false);
+      return;
     }
     if (u.role === 'admin'){ return go('admin.html'); }
     if (u.role === 'headteacher'){
