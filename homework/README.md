@@ -21,9 +21,9 @@ TeachMate and TeachMate Office call the same Render URL. The teacher application
 - `index.html` exposes a Student entry point and mounts the student homework feature inside the same Office portal.
 - `homework.css` styles the student experience.
 - Office loads the teacher app's shared `TE/homework/diagram_editor.js` renderer from the same GitHub Pages origin. For `diagram-package` resources, the student controller retrieves the package and original image through Render, then uses the shared renderer to bake learner-visible annotations, rotation, crop and covers into the displayed image.
-- The headteacher student profile issues a single-use activation code; the student creates their own password. A newly issued code also supports password recovery.
+- Students create their own homework account after verifying the school's code and their official Student ID. No staff-issued activation code is used.
 
-## Student identity, verification and activation
+## Student identity, verification and account creation
 
 The canonical student record remains at:
 
@@ -42,24 +42,18 @@ Student verification searches only within the school resolved from the school co
 2. Render looks up the existing school by its `schoolCode` and checks that its status is active/trial/approved and that any expiry date has not passed.
 3. The student enters their official Student ID and selects **Verify Student ID**.
 4. Render locates the existing student record, checks its status and class assignment, and returns only the minimum confirmation information.
-5. An authorized active headteacher/admin opens that student's existing profile and generates a one-time activation code.
-6. The staff member gives the code privately to the student. The code expires after 24 hours and is single-use.
-7. The student enters the code and creates/confirms a password. Firebase Authentication manages the password; neither the password nor raw activation code is stored in Firestore.
-8. The student is signed into the existing Office student homework interface using a Firebase custom token.
+5. The student creates and confirms a password.
+6. Render creates the Firebase Authentication account, stores the student-to-auth mapping, and returns a Firebase custom token.
+7. The student is signed into the existing Office student homework interface.
 
-A new activation code can also be issued when a student forgets their password. Activating with the new code updates the existing student's Firebase Auth password. The old code is invalidated when the new one is issued.
+**Development limitation:** This temporary onboarding flow treats successful School Code + Student ID verification as sufficient to create the account. That is not adequate identity proof for real student accounts. Add a second identity check and stronger abuse controls before production use.
 
 ### Identity and authentication endpoints
 
 - `POST /homework/schools/verify` — verify an existing active school code.
 - `POST /homework/students/verify` — verify the official Student ID against an existing student record in that school.
-- `POST /homework/students/activation-code` — active school leader issues a 24-hour one-time activation code for a student document ID.
-- `POST /homework/student-auth/activate` — student redeems the code and creates/updates their Firebase Authentication password.
+- `POST /homework/student-auth/register` — create the student's Firebase Authentication account after school and Student ID verification.
 - `POST /homework/student-auth/login` — verify school code, official Student ID and password, then issue a Firebase custom token.
-
-The activation code is stored as a SHA-256 hash in the backend-only collection:
-
-`schools/{schoolId}/studentHomeworkActivations/{studentRecordId}`
 
 The credential mapping remains backend-only:
 
@@ -67,7 +61,6 @@ The credential mapping remains backend-only:
 
 The authenticated profile `users/{uid}` retains the Firestore student record ID in `studentId` and the admin-dashboard ID in `officialStudentId`. Backend authorization uses the record ID for document paths and rechecks that the official ID still matches the student record.
 
-The Render service requires `FIREBASE_WEB_API_KEY` in its environment for the Firebase Authentication password sign-in exchange. This is the Firebase web API key already used by the frontend; it is not an R2 secret.
 
 ## Student authorization
 
