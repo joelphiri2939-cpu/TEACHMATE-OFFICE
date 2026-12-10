@@ -580,7 +580,7 @@
       if (!c.svc.auth.verifySchoolCode) { messageNode.textContent = 'School verification is not available. Please try again later.'; return; }
       button.disabled = true; button.textContent = 'Checking…'; messageNode.textContent = '';
       c.call(function () { return c.svc.auth.verifySchoolCode(value); }).then(function (result) {
-        if (!c.alive) return;
+        if (!c.alive || norm(codeInput.value).toUpperCase() !== value) return;
         g.verifiedSchool = { code: value, id: result.school.id, name: result.school.name };
         g.verifiedStudent = null;
         messageNode.textContent = 'Verified: ' + result.school.name;
@@ -599,7 +599,7 @@
       if (!c.svc.auth.verifyStudentId) { messageNode.textContent = 'Student verification is not available. Please try again later.'; return; }
       button.disabled = true; button.textContent = 'Checking…'; messageNode.textContent = '';
       c.call(function () { return c.svc.auth.verifyStudentId(codeValue, idValue); }).then(function (result) {
-        if (!c.alive) return;
+        if (!c.alive || norm(codeInput.value).toUpperCase() !== codeValue || norm(idInput.value) !== idValue) return;
         g.verifiedStudent = { code: codeValue, id: idValue, student: result.student };
         messageNode.textContent = 'Student verified: ' + result.student.name + (result.student.activated ? ' · Account activated' : ' · Account not yet activated');
         messageNode.className = 'tmhw-hint tmhw-verify-ok';
