@@ -21,34 +21,53 @@ TeachMate and TeachMate Office call the same Render URL. The teacher application
 - `index.html` exposes a Student entry point and mounts the student homework feature inside the same Office portal.
 - `homework.css` styles the student experience.
 - Office loads the teacher app's shared `TE/homework/diagram_editor.js` renderer from the same GitHub Pages origin. For `diagram-package` resources, the student controller retrieves the package and original image through Render, then uses the shared renderer to bake learner-visible annotations, rotation, crop and covers into the displayed image.
-- The headteacher student profile now includes a control to enable or reset a student's homework password.
+- The headteacher student profile issues a single-use activation code; the student creates their own password. A newly issued code also supports password recovery.
 
-## Student identity and login
+## Student identity, verification and activation
 
-The student's existing record remains at:
+The canonical student record remains at:
 
-`schools/{schoolId}/students/{studentId}`
+`schools/{schoolId}/students/{studentRecordId}`
 
-The student signs in with:
-- School code.
-- Student ID (the existing `studentId` field, falling back to the student document ID).
-- Password set by an authorized headteacher or school admin.
+The admin dashboard displays the official Student ID as `student.studentId || studentDocument.id`. These are not necessarily the same value:
 
-The headteacher profile action calls the shared Render endpoint:
+- `studentRecordId` is the Firestore document ID used internally to locate the record.
+- `officialStudentId` is the exact ID shown in the admin dashboard and entered by the student.
 
-`POST /homework/students/credentials`
+Student verification searches only within the school resolved from the school code. It compares the supplied ID with the record's canonical `studentId` field, falling back to the document ID only when that field is absent. It never creates a student record or generates another Student ID.
 
-Render verifies the staff Firebase ID token and school role, then creates or updates a Firebase Authentication account for that student. The password is handled by Firebase Authentication; it is not stored in the student record or in a plaintext Firestore field.
+### Student onboarding
 
-Student sign-in calls:
+1. A student enters the school's code and selects **Verify school**.
+2. Render looks up the existing school by its `schoolCode` and checks that its status is active/trial/approved and that any expiry date has not passed.
+3. The student enters their official Student ID and selects **Verify Student ID**.
+4. Render locates the existing student record, checks its status and class assignment, and returns only the minimum confirmation information.
+5. An authorized active headteacher/admin opens that student's existing profile and generates a one-time activation code.
+6. The staff member gives the code privately to the student. The code expires after 24 hours and is single-use.
+7. The student enters the code and creates/confirms a password. Firebase Authentication manages the password; neither the password nor raw activation code is stored in Firestore.
+8. The student is signed into the existing Office student homework interface using a Firebase custom token.
 
-`POST /homework/student-auth/login`
+A new activation code can also be issued when a student forgets their password. Activating with the new code updates the existing student's Firebase Auth password. The old code is invalidated when the new one is issued.
 
-Render verifies the password with Firebase Authentication, verifies the student record and class assignment, then returns a Firebase custom token containing the student's trusted identity claims.
+### Identity and authentication endpoints
 
-The Render service requires `FIREBASE_WEB_API_KEY` in its environment for this password-verification exchange. This is the Firebase web API key already used by the frontend; it is not an R2 secret. Add it to the Render service environment before enabling student sign-in.
+- `POST /homework/schools/verify` — verify an existing active school code.
+- `POST /homework/students/verify` — verify the official Student ID against an existing student record in that school.
+- `POST /homework/students/activation-code` — active school leader issues a 24-hour one-time activation code for a student document ID.
+- `POST /homework/student-auth/activate` — student redeems the code and creates/updates their Firebase Authentication password.
+- `POST /homework/student-auth/login` — verify school code, official Student ID and password, then issue a Firebase custom token.
 
-The student assignment-list query filters by `className` and orders by `dueAt`. Firestore may require a composite index for the `assignments` collection with `className` ascending and `dueAt` descending. If Render returns Firestore `failed-precondition`, create the index using the link in the error and wait until the index is enabled.
+The activation code is stored as a SHA-256 hash in the backend-only collection:
+
+`schools/{schoolId}/studentHomeworkActivations/{studentRecordId}`
+
+The credential mapping remains backend-only:
+
+`schools/{schoolId}/studentHomeworkCredentials/{studentRecordId}`
+
+The authenticated profile `users/{uid}` retains the Firestore student record ID in `studentId` and the admin-dashboard ID in `officialStudentId`. Backend authorization uses the record ID for document paths and rechecks that the official ID still matches the student record.
+
+The Render service requires `FIREBASE_WEB_API_KEY` in its environment for the Firebase Authentication password sign-in exchange. This is the Firebase web API key already used by the frontend; it is not an R2 secret.
 
 ## Student authorization
 
@@ -89,9 +108,11 @@ The backend uses Firestore Admin SDK operations for these writes, so student wri
 
 ## Firestore security requirement
 
-The credential mapping collection is backend-only:
+The credential mapping and activation collections are backend-only:
 
-`schools/{schoolId}/studentHomeworkCredentials/{studentId}`
+`schools/{schoolId}/studentHomeworkCredentials/{studentRecordId}`
+
+`schools/{schoolId}/studentHomeworkActivations/{studentRecordId}`
 
 Firestore Security Rules must deny all client reads and writes to this collection. The Render service uses Firebase Admin SDK and is not restricted by client Firestore rules.
 
@@ -100,7 +121,10 @@ Important: Firestore rules are additive across matching `allow` statements. An e
 The specific rule block to include in the active rules is:
 
 ```javascript
-match /schools/{schoolId}/studentHomeworkCredentials/{studentId} {
+match /schools/{schoolId}/studentHomeworkCredentials/{studentRecordId} {
+  allow read, write: if false;
+}
+match /schools/{schoolId}/studentHomeworkActivations/{studentRecordId} {
   allow read, write: if false;
 }
 ```
@@ -135,11 +159,12 @@ The Office renderer must reconstruct the annotations over the original image. It
 4. Deploy the teacher repository changes so the shared Render service has the student routes.
 5. Confirm the `/health` endpoint responds.
 6. Review active Firestore rules and deny client access to `studentHomeworkCredentials`.
-7. Open a headteacher student profile and set a homework password.
-8. Sign in through the Student entry point using school code, Student ID and password.
-9. Verify the student sees only their class assignments.
-10. Open a diagram assignment and verify both image and annotations load.
-11. Submit a real student attempt and verify the server receipt and Firestore submission record.
+7. Open a headteacher student profile and generate a one-time activation code.
+8. Verify the school code and official Student ID in the Student entry point, then activate using the code and create a password.
+9. Sign in through the Student entry point using school code, Student ID and password.
+10. Verify the student sees only their class assignments.
+11. Open a diagram assignment and verify both image and annotations load.
+12. Submit a real student attempt and verify the server receipt and Firestore submission record.
 
 ## Known boundary
 
