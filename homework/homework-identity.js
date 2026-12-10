@@ -151,25 +151,24 @@ export function createHomeworkIdentity(options = {}) {
     return request('/homework/students/verify', { method: 'POST', body: { schoolCode: code, studentId: id } });
   }
 
-  async function activateAccount(data) {
+  async function registerAccount(data) {
     const body = {
       schoolCode: String(data && data.schoolCode || '').trim().toUpperCase(),
       studentId: String(data && data.studentId || '').trim(),
-      activationCode: String(data && data.activationCode || '').trim().toUpperCase(),
       password: data && data.password
     };
-    if (!body.schoolCode || !body.studentId || !body.activationCode || typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 100) {
-      throw makeError({ code: 'invalid_input', error: 'Check your school code, Student ID, activation code and password.' }, 400);
+    if (!body.schoolCode || !body.studentId || typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 100) {
+      throw makeError({ code: 'invalid_input', error: 'Check your school code, Student ID and password.' }, 400);
     }
-    const result = await request('/homework/student-auth/activate', { method: 'POST', body });
-    if (!result.customToken) throw makeError({ code: 'invalid_response', error: 'The activation service returned an invalid response.' }, 502);
+    const result = await request('/homework/student-auth/register', { method: 'POST', body });
+    if (!result.customToken) throw makeError({ code: 'invalid_response', error: 'The registration service returned an invalid response.' }, 502);
     signingIn = true;
     try {
       const signed = await signInWithCustomToken(auth, result.customToken);
       const verified = await identityFromUser(signed.user);
       if (!verified || verified.officialStudentId !== body.studentId) {
         await signOut(auth).catch(() => {});
-        throw makeError({ code: 'forbidden', error: 'The activated student identity could not be verified.' }, 403);
+        throw makeError({ code: 'forbidden', error: 'The registered student identity could not be verified.' }, 403);
       }
       suppressedUid = signed.user.uid;
       emit(verified);
@@ -249,7 +248,7 @@ export function createHomeworkIdentity(options = {}) {
     initialize,
     verifySchoolCode,
     verifyStudentId,
-    activateAccount,
+    registerAccount,
     signIn,
     getIdentity: () => identity,
     getCurrentUser: () => auth.currentUser,
