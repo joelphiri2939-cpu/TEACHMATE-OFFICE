@@ -950,7 +950,24 @@
       var started = false;
       function load() {
         if (started) return; started = true;
-        c.call(function () { return c.svc.data.getResource(c.attempt.id, m.resource); }).then(function (blob) {
+        var assignmentId = c.attempt.id;
+        var meta = c.attempt.assignment.resources && c.attempt.assignment.resources[m.resource];
+        var resourcePromise;
+        if (meta && meta.kind === 'diagram-package') {
+          resourcePromise = c.call(function () { return c.svc.data.getDiagram(assignmentId, m.resource); }).then(function (result) {
+            var renderer = global.TeachMateDiagramEditor;
+            if (!renderer || typeof renderer.renderFlattened !== 'function') {
+              var missing = new Error('The diagram renderer is not available. Refresh the app and try again.');
+              missing.code = 'not_ready'; throw missing;
+            }
+            // Use the same renderer as the teacher editor: crops, rotation,
+            // covers and learner-visible annotations are baked into the image.
+            return renderer.renderFlattened(result.imageBlob, result.diagram, 1600);
+          });
+        } else {
+          resourcePromise = c.call(function () { return c.svc.data.getResource(assignmentId, m.resource); });
+        }
+        resourcePromise.then(function (blob) {
           clear(slot); slot.classList.add('is-loaded');
           slot.appendChild(h('img', { src: c.urlFor(blob), alt: m.name || 'Question picture', loading: 'lazy', decoding: 'async' }));
         }).catch(function (e) {
@@ -1383,7 +1400,8 @@
       try { pkg = JSON.parse(await packageBlob.text()); }
       catch (_) { throw fail('corrupt', 'The diagram information could not be read.'); }
       var imageId = pkg && pkg.image && pkg.image.resourceId;
-      if (!imageId || !pkg.diagram) throw fail('corrupt', 'The diagram package is incomplete.');
+      if (!pkg || pkg.schema !== 'teachmate.diagram-package' || !imageId || !pkg.diagram) throw fail('corrupt', 'The diagram package is incomplete.');
+      if (Number(pkg.version) > 1) throw fail('invalid', 'This diagram was created with a newer version of TeachMate.');
       var imageBlob = await getResource(assignmentId, imageId);
       return { package: pkg, imageBlob: imageBlob, diagram: pkg.diagram, redacted: !!pkg.redacted };
     }
