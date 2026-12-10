@@ -1217,7 +1217,7 @@
           if (err.stale) throw err;
           var info = classify(err);
           c.log('submit', err);
-          if (info.code === 'conflict' || info.code === 'closed' || info.code === 'forbidden' || info.code === 'expired' || info.code === 'invalid' || info.code === 'not_found') {
+          if (info.code === 'not_ready' || info.code === 'conflict' || info.code === 'closed' || info.code === 'forbidden' || info.code === 'expired' || info.code === 'invalid' || info.code === 'not_found') {
             rec.state = 'failed'; rec.retryable = false;
             rec.message = info.code === 'closed' || info.code === 'expired' ? 'This homework is no longer accepting work, so it could not be handed in. Your answers are still saved.' : info.message;
             rec.sent = false;
