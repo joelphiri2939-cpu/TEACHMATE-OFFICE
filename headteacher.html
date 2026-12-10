@@ -2555,6 +2555,76 @@ async function loadStudentDetails(studentId) {
       s.status || '—'
     ]);
     content.appendChild(tc);
+
+    // Student homework login credentials are provisioned through the shared
+    // Render backend. Only a trusted headteacher/admin token can set them.
+    const loginPanel = document.createElement('section');
+    loginPanel.style.cssText = 'margin-top:1.25rem;padding:1.25rem;border:1px solid var(--wire);border-radius:14px;background:var(--g50);';
+    const loginTitle = document.createElement('h3');
+    loginTitle.textContent = 'Student homework login';
+    loginTitle.style.cssText = 'margin:0 0 .35rem;color:var(--g800);';
+    const loginHint = document.createElement('p');
+    loginHint.textContent = 'Set or reset a password for this student. Their Student ID is their login ID.';
+    loginHint.style.cssText = 'margin:0 0 .75rem;color:var(--muted);font-size:.88rem;';
+    const passwordInput = document.createElement('input');
+    passwordInput.type = 'password';
+    passwordInput.autocomplete = 'new-password';
+    passwordInput.minLength = 8;
+    passwordInput.maxLength = 100;
+    passwordInput.placeholder = 'New student password (at least 8 characters)';
+    passwordInput.setAttribute('aria-label', 'New student homework password');
+    const credentialButton = document.createElement('button');
+    credentialButton.type = 'button';
+    credentialButton.textContent = 'Enable / reset homework login';
+    const credentialStatus = document.createElement('p');
+    credentialStatus.setAttribute('role', 'status');
+    credentialStatus.setAttribute('aria-live', 'polite');
+    credentialStatus.style.cssText = 'margin:.6rem 0 0;font-size:.88rem;';
+    credentialButton.addEventListener('click', async () => {
+      const password = passwordInput.value;
+      if (password.length < 8 || password.length > 100) {
+        credentialStatus.textContent = 'Use a password between 8 and 100 characters.';
+        credentialStatus.style.color = 'var(--red)';
+        return;
+      }
+      if (!auth.currentUser) {
+        credentialStatus.textContent = 'Your staff session has ended. Sign in again.';
+        credentialStatus.style.color = 'var(--red)';
+        return;
+      }
+      credentialButton.disabled = true;
+      credentialStatus.textContent = 'Securing the student login…';
+      credentialStatus.style.color = 'var(--muted)';
+      try {
+        const token = await auth.currentUser.getIdToken();
+        const response = await fetch('https://teachmate-homework.onrender.com/homework/students/credentials', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'application/json' },
+          credentials: 'omit',
+          cache: 'no-store',
+          body: JSON.stringify({ studentId: studentId, password: password })
+        });
+        let result = {};
+        try { result = await response.json(); } catch (_) {}
+        if (!response.ok) {
+          const error = new Error(result.error || 'The student login could not be configured.');
+          error.code = result.code;
+          throw error;
+        }
+        const schoolSnap = await getDoc(doc(db, 'schools', schoolId));
+        const schoolCode = schoolSnap.exists() ? String(schoolSnap.data().schoolCode || '') : '';
+        passwordInput.value = '';
+        credentialStatus.textContent = 'Login enabled. School code: ' + (schoolCode || 'ask your school office') + ' · Student ID: ' + studentId + '. Give the student their new password privately.';
+        credentialStatus.style.color = 'var(--ok)';
+      } catch (error) {
+        credentialStatus.textContent = error.message || 'Could not configure this student login. Try again.';
+        credentialStatus.style.color = 'var(--red)';
+      } finally {
+        credentialButton.disabled = false;
+      }
+    });
+    loginPanel.append(loginTitle, loginHint, passwordInput, credentialButton, credentialStatus);
+    content.appendChild(loginPanel);
     
     const cb = document.createElement('button');
     cb.innerHTML = '<i class="fas fa-times"></i> Close Profile';
