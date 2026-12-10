@@ -97,6 +97,16 @@ Firestore Security Rules must deny all client reads and writes to this collectio
 
 Important: Firestore rules are additive across matching `allow` statements. An explicit deny in one match block does not cancel a broader `allow` elsewhere. Review the complete active rules and ensure no broad rule grants clients access to `studentHomeworkCredentials`.
 
+The specific rule block to include in the active rules is:
+
+```javascript
+match /schools/{schoolId}/studentHomeworkCredentials/{studentId} {
+  allow read, write: if false;
+}
+```
+
+This rule is necessary but not sufficient if another broader matching rule grants access. Review all overlapping matches.
+
 The student client must never read:
 `schools/{schoolId}/teachers/{teacherId}/assignmentKeys/{assignmentId}`
 
