@@ -2,7 +2,7 @@
 // Pages: network-first (so security fixes and new versions arrive straight away), cached copy when offline.
 // Static files: cache-first. Firebase / Firestore / payments are never intercepted.
 
-const CACHE_VERSION = 'tm-portal-v6';
+const CACHE_VERSION = 'tm-portal-v7';
 const CACHE_NAME = `${CACHE_VERSION}-shell`;
 
 const APP_SHELL = [
