@@ -20,6 +20,7 @@ TeachMate and TeachMate Office call the same Render URL. The teacher application
 - `office-integration.js` connects that controller to the existing default Firebase app and the shared Render service. It does not initialize a second Firebase app.
 - `index.html` exposes a Student entry point and mounts the student homework feature inside the same Office portal.
 - `homework.css` styles the student experience.
+- Office loads the teacher app's shared `TE/homework/diagram_editor.js` renderer from the same GitHub Pages origin. For `diagram-package` resources, the student controller retrieves the package and original image through Render, then uses the shared renderer to bake learner-visible annotations, rotation, crop and covers into the displayed image.
 - The headteacher student profile now includes a control to enable or reset a student's homework password.
 
 ## Student identity and login
