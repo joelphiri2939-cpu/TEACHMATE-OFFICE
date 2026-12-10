@@ -2,68 +2,132 @@
 
 ## Purpose
 
-Build the learner-facing homework experience inside TeachMate Office. This folder owns the receiving, reading, answering, and submitting experience. It must not duplicate the teacher authoring/publishing system.
+The student homework experience lives inside the existing TeachMate Office application. It is not a separate Firebase project or a separate Render service.
 
-## Integration principles
+## Shared infrastructure
 
-1. Read assignments from the existing school assignment records published by the TeachMate teacher app:
-   `schools/{schoolId}/assignments/{assignmentId}`.
-2. Treat the published assignment as the source of truth. Do not create a second assignment schema in TeachMate Office.
-3. Keep answer keys and teacher-only data out of every learner-facing read path. The receiving client must never request or expose the teacher answer-key documents.
-4. For diagram questions, load the original image and its matching diagram package, then render the annotations over the image. Showing only the JPEG is incorrect.
-5. Keep learner answers and submission records separate from published assignment content.
-6. Respect assignment availability, due dates, class membership, and submission state using server/database-authoritative data and security rules. Client-side filtering is not authorization.
-7. Design for mobile-first use and unreliable connectivity, but do not claim an answer is submitted until the server confirms it.
+- Teacher application: `TE`
+- Office application: `TEACHMATE-OFFICE`
+- Shared Render homework service: `https://teachmate-homework.onrender.com`
+- Shared Firebase project / Firestore database: `grok-7568a`
+- Shared Cloudflare R2 bucket: the bucket already configured on the Render service.
 
-## Existing repository facts
+TeachMate and TeachMate Office call the same Render URL. The teacher application uses its teacher routes; Office uses the student routes. Render verifies Firebase ID tokens and school/student permissions. R2 credentials remain only in Render environment variables.
 
-- The Office portal currently routes authenticated head teachers to `headteacher.html` and school admins to `admin.html`.
-- Both dashboards initialize Firebase in their own module scripts.
-- The head teacher dashboard uses `schoolId` and stores school learners at `schools/{schoolId}/students/{studentId}`.
-- The teacher app publishes learner-safe assignment documents at `schools/{schoolId}/assignments/{assignmentId}` and stores teacher-only answer keys separately under `schools/{schoolId}/teachers/{teacherId}/assignmentKeys/{assignmentId}`.
-- The Office portal currently describes itself as a portal for head teachers and school admins; a learner sign-in and learner identity flow has not yet been established in this folder.
+## Current Office integration
 
-## Proposed component boundaries
+- `homework.js` is the student homework controller and owns the learner UI, local drafts, offline state and submission lifecycle.
+- `office-integration.js` connects that controller to the existing default Firebase app and the shared Render service. It does not initialize a second Firebase app.
+- `index.html` exposes a Student entry point and mounts the student homework feature inside the same Office portal.
+- `homework.css` styles the student experience.
+- The headteacher student profile now includes a control to enable or reset a student's homework password.
 
-These are proposed responsibilities, not implemented files yet. Confirm the learner access/authentication model and the existing Firestore rules before wiring data access.
+## Student identity and login
 
-| File | Responsibility |
-| --- | --- |
-| `homework.js` | Feature entry point; mounts the homework experience and coordinates the child components. |
-| `homework-data.js` | Fetches learner-visible assignments and submission state; validates the published record shape. |
-| `homework-identity.js` | Resolves the signed-in learner, school, and class membership. Must follow the approved learner authentication model. |
-| `homework-list.js` | Displays available, in-progress, submitted, and past-due assignments. |
-| `homework-viewer.js` | Displays assignment instructions and renders supported question types. |
-| `diagram-renderer.js` | Reconstructs a diagram from its original image plus the stored annotation package. |
-| `homework-response.js` | Manages answers while the learner works, including validation and navigation between questions. |
-| `homework-submit.js` | Submits answers safely and handles confirmed, pending, and failed submission states. |
-| `homework.css` | Scoped styles for the homework experience. |
+The student's existing record remains at:
 
-## Data flow
+`schools/{schoolId}/students/{studentId}`
 
-1. Authenticate the learner using the agreed learner access model.
-2. Resolve the learner's school and class membership.
-3. Query only assignments that the learner is authorized to read.
-4. Load assignment resources, including diagram image/package pairs, when needed.
-5. Render questions and collect responses locally.
-6. Submit responses to the agreed submission path.
-7. Confirm the server write and show the resulting submission status.
+The student signs in with:
+- School code.
+- Student ID (the existing `studentId` field, falling back to the student document ID).
+- Password set by an authorized headteacher or school admin.
 
-## Decisions required before implementation
+The headteacher profile action calls the shared Render endpoint:
 
-- How learners sign in: individual Firebase accounts, school-issued learner credentials, or another existing mechanism.
-- How a learner identity maps to `schools/{schoolId}/students/{studentId}` and class membership.
-- Whether students use this Office portal's existing URL or a separate learner route/app shell.
-- The exact Firestore rules and submission document path. Do not assume teacher-app publishing rules already permit learner reads or submissions.
-- The exact assignment resource URL/reference fields and diagram-package association in the published record. Reuse the teacher app's actual contract; do not guess field names.
+`POST /homework/students/credentials`
 
-## Build order
+Render verifies the staff Firebase ID token and school role, then creates or updates a Firebase Authentication account for that student. The password is handled by Firebase Authentication; it is not stored in the student record or in a plaintext Firestore field.
 
-1. Confirm learner access, identity, and database permissions.
-2. Implement and verify the data/identity boundary.
-3. Build the assignment list.
-4. Build the question viewer and diagram renderer.
-5. Build answer capture and submission.
-6. Add offline recovery and polish after the online submission lifecycle is correct.
+Student sign-in calls:
 
-No learner-facing code is implemented by this planning document.
+`POST /homework/student-auth/login`
+
+Render verifies the password with Firebase Authentication, verifies the student record and class assignment, then returns a Firebase custom token containing the student's trusted identity claims.
+
+The Render service requires `FIREBASE_WEB_API_KEY` in its environment for this password-verification exchange. This is the Firebase web API key already used by the frontend; it is not an R2 secret. Add it to the Render service environment before enabling student sign-in.
+
+## Student authorization
+
+The backend profile `users/{uid}` contains the trusted student role, school ID, student record ID and class ID.
+
+For each protected student request, Render:
+1. Verifies the Firebase ID token.
+2. Loads the trusted `users/{uid}` profile.
+3. Confirms the student record still exists and is active.
+4. Confirms the student's current class still matches the authenticated profile.
+5. Confirms the assignment belongs to the same school and class.
+
+Students can read published and closed assignments for their own class. They cannot access another school's assignments or teacher-only answer keys.
+
+Class matching currently compares the assignment's published `className` to the student's `classId` after normalizing underscores and spaces. The teacher-side assigned class value and the student's `classId` must therefore represent the same class identifier. If the app stores a display label instead, the class mapping must be reconciled before student access is opened.
+
+## Render student endpoints
+
+- `POST /homework/student-auth/login` — verify student credentials and issue a Firebase custom token.
+- `POST /homework/students/credentials` — headteacher/admin sets or resets a student's password.
+- `GET /homework/assignments` — paginated learner-safe assignments for the authenticated student's class.
+- `GET /homework/assignments/{assignmentId}` — retrieve one authorized published assignment.
+- `POST /homework/resources/sign` — issue short-lived R2 download URLs after authorization.
+- `GET /homework/drafts/{assignmentId}` and `PUT /homework/drafts/{assignmentId}` — load and save the student's remote draft.
+- `GET /homework/submissions` — list the student's own submission receipts.
+- `GET /homework/submissions/{assignmentId}/{submissionId}` — check one submission receipt.
+- `POST /homework/submissions` — create an idempotent submission record.
+
+Submission records are separate documents under:
+
+`schools/{schoolId}/students/{studentId}/homeworkSubmissions/{submissionId}`
+
+Drafts are separate documents under:
+
+`schools/{schoolId}/students/{studentId}/homeworkDrafts/{assignmentId}`
+
+The backend uses Firestore Admin SDK operations for these writes, so student writes do not require broad client-side write permissions.
+
+## Firestore security requirement
+
+The credential mapping collection is backend-only:
+
+`schools/{schoolId}/studentHomeworkCredentials/{studentId}`
+
+Firestore Security Rules must deny all client reads and writes to this collection. The Render service uses Firebase Admin SDK and is not restricted by client Firestore rules.
+
+Important: Firestore rules are additive across matching `allow` statements. An explicit deny in one match block does not cancel a broader `allow` elsewhere. Review the complete active rules and ensure no broad rule grants clients access to `studentHomeworkCredentials`.
+
+The student client must never read:
+`schools/{schoolId}/teachers/{teacherId}/assignmentKeys/{assignmentId}`
+
+## Diagram delivery
+
+Teacher-published diagram resources remain in the shared R2 bucket. Office asks Render for a short-lived signed download URL for each resource. The student viewer loads both:
+- The original image resource.
+- The corresponding `teachmate.diagram-package` JSON annotation resource.
+
+The Office renderer must reconstruct the annotations over the original image. It must not show only the raw JPEG.
+
+## Submission and reliability
+
+- Each student has independent draft and submission documents.
+- A stable submission ID is created before the first request and reused on retries.
+- Render checks the assignment revision, current class membership, assignment status and server-side deadline.
+- A successful response includes a receipt; the UI must not show "Submitted" before the backend confirms it.
+- If the network fails after a possible commit, the client checks the same submission ID before trying again.
+- The backend has a per-user request limit and a separate student-login attempt limit. These are safety controls, not proof of a tested concurrency capacity.
+
+## Deployment checklist
+
+1. Confirm the Render service is deployed from `TE/homework/homework-backend` and still uses the existing R2 environment variables.
+2. Add `FIREBASE_WEB_API_KEY` to the Render environment.
+3. Confirm `ALLOWED_ORIGIN` includes the Office GitHub Pages origin (the same origin used by TeachMate).
+4. Deploy the teacher repository changes so the shared Render service has the student routes.
+5. Confirm the `/health` endpoint responds.
+6. Review active Firestore rules and deny client access to `studentHomeworkCredentials`.
+7. Open a headteacher student profile and set a homework password.
+8. Sign in through the Student entry point using school code, Student ID and password.
+9. Verify the student sees only their class assignments.
+10. Open a diagram assignment and verify both image and annotations load.
+11. Submit a real student attempt and verify the server receipt and Firestore submission record.
+
+## Known boundary
+
+The backend and Office code are committed, but this does not by itself prove that Render has deployed the new routes or that Firestore rules and school class identifiers are correct. Complete the deployment checklist and run a real student sign-in, diagram download and submission before treating the receiving side as production-live.
