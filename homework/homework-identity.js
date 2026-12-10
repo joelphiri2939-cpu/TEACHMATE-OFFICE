@@ -50,6 +50,8 @@ export function createHomeworkIdentity(options = {}) {
       role: 'student',
       schoolId: String(claims.schoolId),
       studentId: String(claims.studentId),
+      officialStudentId: String(claims.officialStudentId || claims.loginId || claims.studentId),
+      studentRecordId: String(claims.studentId),
       classId: String(claims.classId),
       name: String(claims.name || 'Student'),
       className: String(claims.className || claims.classId),
@@ -149,6 +151,35 @@ export function createHomeworkIdentity(options = {}) {
     return request('/homework/students/verify', { method: 'POST', body: { schoolCode: code, studentId: id } });
   }
 
+  async function activateAccount(data) {
+    const body = {
+      schoolCode: String(data && data.schoolCode || '').trim().toUpperCase(),
+      studentId: String(data && data.studentId || '').trim(),
+      activationCode: String(data && data.activationCode || '').trim().toUpperCase(),
+      password: data && data.password
+    };
+    if (!body.schoolCode || !body.studentId || !body.activationCode || typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 100) {
+      throw makeError({ code: 'invalid_input', error: 'Check your school code, Student ID, activation code and password.' }, 400);
+    }
+    const result = await request('/homework/student-auth/activate', { method: 'POST', body });
+    if (!result.customToken) throw makeError({ code: 'invalid_response', error: 'The activation service returned an invalid response.' }, 502);
+    signingIn = true;
+    try {
+      const signed = await signInWithCustomToken(auth, result.customToken);
+      const verified = await identityFromUser(signed.user);
+      if (!verified || verified.officialStudentId !== body.studentId) {
+        await signOut(auth).catch(() => {});
+        throw makeError({ code: 'forbidden', error: 'The activated student identity could not be verified.' }, 403);
+      }
+      suppressedUid = signed.user.uid;
+      emit(verified);
+      initialized = true;
+      return verified;
+    } finally {
+      signingIn = false;
+    }
+  }
+
   async function signIn(credentials) {
     if (destroyed) throw makeError({ code: 'destroyed', error: 'The student identity manager has been closed.' });
     const schoolCode = String(credentials && credentials.schoolCode || '').trim().toUpperCase();
@@ -218,6 +249,7 @@ export function createHomeworkIdentity(options = {}) {
     initialize,
     verifySchoolCode,
     verifyStudentId,
+    activateAccount,
     signIn,
     getIdentity: () => identity,
     getCurrentUser: () => auth.currentUser,
