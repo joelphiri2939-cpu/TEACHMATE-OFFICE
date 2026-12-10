@@ -17,6 +17,8 @@ import {
   const auth = getAuth(getApp());
   let identityCache = null;
   let mounted = null;
+  let signingIn = false;
+  let suppressAuthUid = null;
   let opened = false;
 
   function makeError(data, status) {
@@ -80,6 +82,10 @@ import {
       return onAuthStateChanged(auth, async function (user) {
         try { identityCache = await readIdentity(user); }
         catch (_) { identityCache = null; }
+        if (signingIn || (user && user.uid === suppressAuthUid)) {
+          if (user && user.uid === suppressAuthUid) suppressAuthUid = null;
+          return;
+        }
         callback(identityCache);
       });
     },
@@ -99,10 +105,16 @@ import {
       let data = {};
       try { data = await response.json(); } catch (_) {}
       if (!response.ok || !data.customToken) throw makeError(data, response.status);
-      const result = await signInWithCustomToken(auth, data.customToken);
-      identityCache = await readIdentity(result.user);
-      if (!identityCache) throw makeError({ code: 'forbidden', error: 'The student account could not be verified.' }, 403);
-      return identityCache;
+      signingIn = true;
+      try {
+        const result = await signInWithCustomToken(auth, data.customToken);
+        identityCache = await readIdentity(result.user);
+        suppressAuthUid = result.user.uid;
+        if (!identityCache) throw makeError({ code: 'forbidden', error: 'The student account could not be verified.' }, 403);
+        return identityCache;
+      } finally {
+        signingIn = false;
+      }
     },
     signOut: async function () {
       identityCache = null;
