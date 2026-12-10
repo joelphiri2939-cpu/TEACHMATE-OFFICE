@@ -584,12 +584,12 @@
         g.verifiedSchool = { code: value, id: result.school.id, name: result.school.name };
         g.verifiedStudent = null;
         messageNode.textContent = 'Verified: ' + result.school.name;
-        messageNode.className = 'tmhw-hint tmhw-verify-ok';
+        messageNode.className = 'tmhw-hint tmhw-verify-ok'; messageNode.style.color = '#087443';
       }).catch(function (err) {
         g.verifiedSchool = null; g.verifiedStudent = null;
         var info = classify(err);
         messageNode.textContent = info.code === 'rate_limited' ? info.message : (info.retryable ? info.message : 'We could not verify an active school with that code.');
-        messageNode.className = 'tmhw-hint tmhw-verify-error';
+        messageNode.className = 'tmhw-hint tmhw-verify-error'; messageNode.style.color = '#a3271a';
       }).finally(function () { button.disabled = false; button.textContent = 'Verify school'; });
     }
     function verifyStudent(codeInput, idInput, button, messageNode) {
@@ -690,34 +690,11 @@
       card.appendChild(h('p', { class: 'tmhw-muted', text: 'Use the one-time code supplied privately by your school, then create your own password.' }));
       card.appendChild(notice); card.appendChild(activateForm);
     } else if (g.mode === 'forgot') {
-      var code2 = field('schoolCode', 'School code', { max: 24 });
-      var sid2 = field('studentLoginId', 'Student ID', { max: 40 });
-      var ver = field('verification', 'Parent or guardian phone number', { inputmode: 'tel', auto: 'tel', max: 20, hint: 'The number your school has on file for you.' });
-      var btn2 = h('button', { class: 'tmhw-btn tmhw-btn-primary tmhw-btn-block', type: 'submit' }, 'Continue');
-      var form2 = h('form', { novalidate: true, onsubmit: function (e) {
-        e.preventDefault();
-        if (g.busy) return;
-        var v = { schoolCode: norm(code2.input.value).toUpperCase(), studentLoginId: norm(sid2.input.value), verification: norm(ver.input.value) };
-        if (!v.schoolCode || !v.studentLoginId || !v.verification) return say('error', 'Enter your school code, student ID and the phone number on file.');
-        if (!c.online) return say('error', 'You are offline. Connect to the internet to reset your password.');
-        if (!c.svc.auth.requestReset) return say('error', 'Password reset is not available right now. Ask your teacher.');
-        say('', ''); busy(btn2, true, 'Continue');
-        c.call(function () { return c.svc.auth.requestReset(v); }).then(function (res) {
-          if (!c.alive) return;
-          g.ticket = res && res.ticket; g.mode = 'reset'; g.notice = null; g.busy = false; c.render();
-        }).catch(function (err) {
-          if (err.stale || !c.alive) return;
-          busy(btn2, false, 'Continue');
-          var info = classify(err);
-          // Same wording for "no such student" and "wrong phone number": never reveal which.
-          say('error', info.code === 'rate_limited' ? 'Too many tries. Wait a few minutes and try again.'
-            : (info.retryable ? info.message : 'We could not match those details. Check them, or ask your teacher to reset your password.'));
-        });
-      } }, code2.box, sid2.box, ver.box, btn2,
-        h('div', { class: 'tmhw-center' }, h('button', { class: 'tmhw-link', type: 'button', onclick: function () { c.showGate('signin'); } }, 'Back to sign in')));
-      card.appendChild(h('h1', { class: 'tmhw-h1', text: 'Reset your password' }));
-      card.appendChild(h('p', { class: 'tmhw-muted', text: 'Enter your student ID and we will check it with the details your school has on file.' }));
-      card.appendChild(notice); card.appendChild(form2);
+      card.appendChild(h('h1', { class: 'tmhw-h1', text: 'Forgot your password?' }));
+      card.appendChild(h('p', { class: 'tmhw-muted', text: 'Ask your school administrator or headteacher for a new one-time activation code. They will verify your student record and issue a code that lets you create a replacement password.' }));
+      card.appendChild(notice);
+      card.appendChild(h('button', { class: 'tmhw-btn tmhw-btn-primary tmhw-btn-block', type: 'button', onclick: function () { c.showGate('activate'); } }, 'I have an activation code'));
+      card.appendChild(h('div', { class: 'tmhw-center' }, h('button', { class: 'tmhw-link', type: 'button', onclick: function () { c.showGate('signin'); } }, 'Back to sign in')));
     } else {   // reset: choose a new password
       var p1 = field('newPassword', 'New password', { type: 'password', auto: 'new-password', max: 100, hint: 'At least ' + MIN_PASSWORD + ' characters.' });
       var p2 = field('confirmPassword', 'Type it again', { type: 'password', auto: 'new-password', max: 100 });
