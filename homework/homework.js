@@ -1275,7 +1275,152 @@
     }).catch(function () { /* stays on the device; tried again next time */ });
   };
 
-  /* ═══ 9. Public API ══════════════════════════════════════════════════ */
+
+  /* ═══ 9. Shared Render service bridge ═══════════════════════════════════
+     Both TeachMate and TeachMate Office use the same Render base URL.
+     Firebase ID tokens are attached to protected requests. Render, not this
+     browser module, decides whether the student may read or submit.
+
+     The Office bootstrap passes:
+       render: {
+         backendUrl: 'https://<the-existing-homework-service>.onrender.com',
+         auth: existingFirebaseAuth,
+         enableSubmissionEndpoint: false
+       }
+     Do not set enableSubmissionEndpoint=true until the matching Render route
+     and student authorization have been deployed.
+  */
+  function createRenderClient(options) {
+    options = options || {};
+    var baseUrl = String(options.backendUrl || (global.TEACHMATE_HOMEWORK_CONFIG && global.TEACHMATE_HOMEWORK_CONFIG.backendUrl) || '').trim().replace(/\\/+$/, '');
+    var auth = options.auth;
+    var fetcher = options.fetch || global.fetch;
+    var getAssignment = options.getAssignment;
+    var enableSubmissionEndpoint = options.enableSubmissionEndpoint === true;
+    var submissionPath = options.submissionPath || '/homework/submissions';
+
+    function fail(code, message, details) {
+      var e = new Error(message); e.code = code;
+      if (details !== undefined) e.details = details;
+      return e;
+    }
+    function ready() {
+      if (!baseUrl) throw fail('not_configured', 'The shared Render homework URL has not been configured.');
+      if (!/^https:\\/\\//i.test(baseUrl) && !/^http:\\/\\/localhost(?::\\d+)?$/i.test(baseUrl)) throw fail('configuration', 'The Render homework URL must use HTTPS.');
+      if (!auth || !auth.currentUser) throw fail('auth', 'Please sign in with your student account.');
+      if (auth.currentUser.isAnonymous || typeof auth.currentUser.getIdToken !== 'function') throw fail('auth', 'A signed-in school account is required.');
+      if (typeof fetcher !== 'function') throw fail('not_supported', 'This browser cannot connect to the homework service.');
+      if (global.navigator && global.navigator.onLine === false) throw fail('offline', 'You are offline.');
+    }
+    function serverError(response, body) {
+      var code = body && body.code;
+      if (!code) code = response.status === 401 ? 'auth' : response.status === 403 ? 'forbidden' : response.status === 404 ? 'not_found' : response.status === 409 ? 'conflict' : response.status === 429 ? 'rate_limited' : response.status >= 400 && response.status < 500 ? 'invalid' : 'server';
+      return fail(code, body && body.error || 'The homework service refused the request (' + response.status + ').', { status: response.status });
+    }
+    async function call(method, path, body, timeoutMs) {
+      ready();
+      var user = auth.currentUser;
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = controller ? global.setTimeout(function () { controller.abort(); }, timeoutMs || 20000) : null;
+      try {
+        async function send(forceRefresh) {
+          var token = await user.getIdToken(!!forceRefresh);
+          var headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+          var init = { method: method, headers: headers, credentials: 'omit', cache: 'no-store' };
+          if (body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+          if (controller) init.signal = controller.signal;
+          return fetcher(baseUrl + path, init);
+        }
+        var response;
+        try {
+          response = await send(false);
+          if (response.status === 401) response = await send(true);
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw fail('timeout', 'The homework service took too long to respond.');
+          if (e && e.code) throw e;
+          throw fail('network', 'Could not reach the shared Render homework service.', { cause: e });
+        }
+        var raw = await response.text();
+        var data = {};
+        if (raw) {
+          try { data = JSON.parse(raw); }
+          catch (_) { throw fail('invalid_response', 'The homework service returned an unreadable response.'); }
+        }
+        if (!response.ok) throw serverError(response, data);
+        return data;
+      } finally {
+        if (timer !== null) global.clearTimeout(timer);
+      }
+    }
+    async function getResource(assignmentId, resourceId) {
+      if (typeof getAssignment !== 'function') throw fail('not_configured', 'The published-assignment reader has not been connected.');
+      var assignment = await getAssignment(assignmentId);
+      if (!assignment) throw fail('not_found', 'This homework could not be found.');
+      var meta = assignment.resources && assignment.resources[resourceId];
+      if (!meta) throw fail('not_found', 'This file is not part of the published homework.');
+      var signed = await call('POST', '/homework/resources/sign', { assignmentId: String(assignmentId), resourceIds: [String(resourceId)] });
+      var item = signed && signed.urls && signed.urls[resourceId];
+      if (!item || typeof item.url !== 'string' || !/^https:\\/\\//i.test(item.url)) throw fail('invalid_response', 'Render did not return a valid temporary download URL.');
+      var response;
+      try {
+        response = await fetcher(item.url, { method: 'GET', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+      } catch (e) { throw fail('network', 'The homework file could not be downloaded.', { cause: e }); }
+      if (!response.ok) throw fail(response.status === 403 || response.status === 404 ? 'resource_unavailable' : 'storage', 'The homework file could not be downloaded.');
+      var blob = await response.blob();
+      if (blob.size > 15 * 1024 * 1024) throw fail('invalid', 'The homework file is larger than the permitted size.');
+      if (Number.isFinite(Number(meta.size)) && blob.size !== Number(meta.size)) throw fail('corrupt', 'The downloaded file is incomplete.');
+      if (meta.sha256) {
+        if (!global.crypto || !global.crypto.subtle) throw fail('integrity_unavailable', 'This browser cannot verify the downloaded file.');
+        var digest = await global.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+        var hash = Array.prototype.map.call(new Uint8Array(digest), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        if (hash.toLowerCase() !== String(meta.sha256).toLowerCase()) throw fail('corrupt', 'The downloaded file does not match the version published by your teacher.');
+      }
+      return blob;
+    }
+    async function getDiagram(assignmentId, packageResourceId) {
+      var packageBlob = await getResource(assignmentId, packageResourceId);
+      var pkg;
+      try { pkg = JSON.parse(await packageBlob.text()); }
+      catch (_) { throw fail('corrupt', 'The diagram information could not be read.'); }
+      var imageId = pkg && pkg.image && pkg.image.resourceId;
+      if (!imageId || !pkg.diagram) throw fail('corrupt', 'The diagram package is incomplete.');
+      var imageBlob = await getResource(assignmentId, imageId);
+      return { package: pkg, imageBlob: imageBlob, diagram: pkg.diagram, redacted: !!pkg.redacted };
+    }
+    async function submit(assignmentId, payload) {
+      if (!enableSubmissionEndpoint) throw fail('not_ready', 'Student submission is not enabled on the shared Render service yet. Your answers remain saved on this device.');
+      payload = payload || {};
+      if (!payload.submissionId) throw fail('invalid', 'A stable submission ID is required for safe retries.');
+      var body = {
+        assignmentId: String(assignmentId),
+        submissionId: String(payload.submissionId),
+        assignmentRevision: Number(payload.assignmentRevision) || 0,
+        answers: payload.answers || {}
+      };
+      if (JSON.stringify(body).length > 900 * 1024) throw fail('invalid', 'The submission is too large.');
+      try {
+        var receipt = await call('POST', submissionPath, body, 30000);
+        if (receipt.submissionId && receipt.submissionId !== body.submissionId) throw fail('invalid_response', 'Render returned a different submission reference.');
+        return receipt;
+      } catch (e) {
+        if (e.code === 'network' || e.code === 'timeout') {
+          e.outcomeUnknown = true;
+          e.submissionId = body.submissionId;
+        }
+        throw e;
+      }
+    }
+    return Object.freeze({
+      baseUrl: baseUrl,
+      isConfigured: function () { return !!baseUrl && !!auth && typeof fetcher === 'function'; },
+      health: function () { return call('GET', '/health'); },
+      getResource: getResource,
+      getDiagram: getDiagram,
+      submit: submit
+    });
+  }
+
+  /* ═══ 10. Public API ═════════════════════════════════════════════════ */
 
   function resolveContainer(c) {
     if (typeof c === 'string') return global.document.getElementById(c);
@@ -1308,7 +1453,9 @@
     unmount: function () { if (current) { var c = current; current = null; c.destroy(); } },
     isMounted: function () { return !!(current && current.alive); },
     // Later components plug in here: register('question:diagram', fn) or register('diagram', fn).
-    register: function (name, impl) { if (typeof impl === 'function') registry[String(name)] = impl; }
+    register: function (name, impl) { if (typeof impl === 'function') registry[String(name)] = impl; },
+    // Creates the authenticated client for the SAME Render service as TeachMate.
+    createRenderClient: createRenderClient
   };
 
   global.TMHomework = Object.freeze(api);
