@@ -1284,12 +1284,11 @@
 
      The Office bootstrap passes:
        render: {
-         backendUrl: 'https://<the-existing-homework-service>.onrender.com',
+         backendUrl: 'https://teachmate-homework.onrender.com',
          auth: existingFirebaseAuth,
-         enableSubmissionEndpoint: false
+         enableSubmissionEndpoint: true
        }
-     Do not set enableSubmissionEndpoint=true until the matching Render route
-     and student authorization have been deployed.
+     The Office integration enables submission only against the matching deployed Render route.
   */
   function createRenderClient(options) {
     options = options || {};
