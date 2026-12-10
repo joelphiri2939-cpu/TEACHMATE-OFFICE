@@ -137,6 +137,7 @@
     if (!code) code = (global.navigator && global.navigator.onLine === false) ? 'offline' : 'network';
     var message = (err && err.message) || '';
     var friendly = {
+      not_ready: 'The student submission service is not enabled on Render yet.',
       offline: 'You are offline.',
       network: 'The connection dropped. Try again in a moment.',
       server: 'The school server is busy. Please try again in a moment.',
@@ -1292,7 +1293,7 @@
   */
   function createRenderClient(options) {
     options = options || {};
-    var baseUrl = String(options.backendUrl || (global.TEACHMATE_HOMEWORK_CONFIG && global.TEACHMATE_HOMEWORK_CONFIG.backendUrl) || '').trim().replace(/\\/+$/, '');
+    var baseUrl = String(options.backendUrl || (global.TEACHMATE_HOMEWORK_CONFIG && global.TEACHMATE_HOMEWORK_CONFIG.backendUrl) || '').trim().replace(/\/+$/, '');
     var auth = options.auth;
     var fetcher = options.fetch || global.fetch;
     var getAssignment = options.getAssignment;
@@ -1306,7 +1307,7 @@
     }
     function ready() {
       if (!baseUrl) throw fail('not_configured', 'The shared Render homework URL has not been configured.');
-      if (!/^https:\\/\\//i.test(baseUrl) && !/^http:\\/\\/localhost(?::\\d+)?$/i.test(baseUrl)) throw fail('configuration', 'The Render homework URL must use HTTPS.');
+      if (!/^https:\/\//i.test(baseUrl) && !/^http:\/\/localhost(?::\d+)?$/i.test(baseUrl)) throw fail('configuration', 'The Render homework URL must use HTTPS.');
       if (!auth || !auth.currentUser) throw fail('auth', 'Please sign in with your student account.');
       if (auth.currentUser.isAnonymous || typeof auth.currentUser.getIdToken !== 'function') throw fail('auth', 'A signed-in school account is required.');
       if (typeof fetcher !== 'function') throw fail('not_supported', 'This browser cannot connect to the homework service.');
@@ -1360,7 +1361,7 @@
       if (!meta) throw fail('not_found', 'This file is not part of the published homework.');
       var signed = await call('POST', '/homework/resources/sign', { assignmentId: String(assignmentId), resourceIds: [String(resourceId)] });
       var item = signed && signed.urls && signed.urls[resourceId];
-      if (!item || typeof item.url !== 'string' || !/^https:\\/\\//i.test(item.url)) throw fail('invalid_response', 'Render did not return a valid temporary download URL.');
+      if (!item || typeof item.url !== 'string' || !/^https:\/\//i.test(item.url)) throw fail('invalid_response', 'Render did not return a valid temporary download URL.');
       var response;
       try {
         response = await fetcher(item.url, { method: 'GET', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
@@ -1441,10 +1442,35 @@
       context = context || {};
       var root = resolveContainer(context.container);
       if (!root) return Promise.reject(new Error('TMHomework.mount: container not found'));
-      var bad = checkServices(context.services);
+      var services = context.services;
+      if (context.render) {
+        try {
+          var renderClient = createRenderClient({
+            backendUrl: context.render.backendUrl,
+            auth: context.render.auth || (services && services.firebaseAuth),
+            fetch: context.render.fetch,
+            getAssignment: services && services.data && services.data.getAssignment,
+            enableSubmissionEndpoint: context.render.enableSubmissionEndpoint === true,
+            submissionPath: context.render.submissionPath
+          });
+          services = Object.assign({}, services, {
+            data: Object.assign({}, services.data, {
+              getResource: renderClient.getResource,
+              getDiagram: renderClient.getDiagram
+            }),
+            submissions: Object.assign({}, services.submissions, {
+              // Final hand-in must go through Render; never fall back to a browser write.
+              submit: renderClient.submit
+            })
+          });
+        } catch (e) {
+          return Promise.reject(new Error('TMHomework.mount: Render connection could not be configured: ' + e.message));
+        }
+      }
+      var bad = checkServices(services);
       if (bad) return Promise.reject(new Error('TMHomework.mount: ' + bad));
       if (current) current.destroy();
-      var ctrl = current = new Controller({ root: root, services: context.services });
+      var ctrl = current = new Controller({ root: root, services: services });
       root.setAttribute('aria-busy', 'false');
       return ctrl.start(context.identity).then(function () {
         return { unmount: function () { if (current === ctrl) { current = null; } ctrl.destroy(); } };
