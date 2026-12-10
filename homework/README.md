@@ -47,6 +47,8 @@ Render verifies the password with Firebase Authentication, verifies the student 
 
 The Render service requires `FIREBASE_WEB_API_KEY` in its environment for this password-verification exchange. This is the Firebase web API key already used by the frontend; it is not an R2 secret. Add it to the Render service environment before enabling student sign-in.
 
+The student assignment-list query filters by `className` and orders by `dueAt`. Firestore may require a composite index for the `assignments` collection with `className` ascending and `dueAt` descending. If Render returns Firestore `failed-precondition`, create the index using the link in the error and wait until the index is enabled.
+
 ## Student authorization
 
 The backend profile `users/{uid}` contains the trusted student role, school ID, student record ID and class ID.
