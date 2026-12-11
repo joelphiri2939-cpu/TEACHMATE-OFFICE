@@ -121,6 +121,7 @@ import { createHomeworkIdentity } from './homework-identity.js';
       throw makeError({ code: 'account_changed', error: 'The signed-in account changed. Reopen student homework.' }, 409);
     }
     await identityManager.initialize();
+    registerDiagramViewer();
     mounted = await global.TMHomework.mount({
       container: 'student-homework-root',
       services,
