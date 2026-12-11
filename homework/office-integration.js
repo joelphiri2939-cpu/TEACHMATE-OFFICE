@@ -134,6 +134,86 @@ import { createHomeworkIdentity } from './homework-identity.js';
     return mounted;
   }
 
+  // Register the learner diagram viewer before mounting the homework controller.
+  // The viewer uses the same renderer as the teacher app and retrieves files
+  // through the authenticated Render client (which signs short-lived R2 URLs).
+  function registerDiagramViewer() {
+    if (!global.TMHomework || typeof global.TMHomework.register !== 'function') return false;
+    global.TMHomework.register('diagram', function (context) {
+      const host = document.createElement('div');
+      host.className = 'tmhw-diagram-viewer';
+      host.setAttribute('aria-live', 'polite');
+      host.textContent = 'Loading diagram…';
+
+      const data = context && context.data;
+      const assignment = context && context.assignment;
+      const resourceId = context && context.resourceId;
+      const editor = global.TeachMateDiagramEditor;
+
+      if (!data || typeof data.getDiagram !== 'function' || !assignment || !resourceId) {
+        host.className += ' tmhw-notice tmhw-notice-error';
+        host.textContent = 'The diagram could not be loaded because its reference is incomplete.';
+        return host;
+      }
+      if (!editor || typeof editor.renderFlattened !== 'function') {
+        host.className += ' tmhw-notice tmhw-notice-error';
+        host.textContent = 'The diagram renderer is unavailable. Refresh TeachMate Office and try again.';
+        return host;
+      }
+
+      Promise.resolve()
+        .then(function () { return data.getDiagram(assignment.id, resourceId); })
+        .then(function (result) {
+          if (!result || !result.imageBlob || !result.diagram) {
+            throw new Error('The diagram package is incomplete.');
+          }
+          return editor.renderFlattened(result.imageBlob, result.diagram, 1600);
+        })
+        .then(function (imageBlob) {
+          if (!imageBlob) throw new Error('The diagram image could not be prepared.');
+          const imageUrl = URL.createObjectURL(imageBlob);
+          const img = document.createElement('img');
+          img.className = 'tmhw-diagram-image';
+          img.alt = 'Question diagram';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.style.display = 'block';
+          img.style.width = '100%';
+          img.style.height = 'auto';
+          img.style.maxWidth = '100%';
+          img.onload = function () { host.classList.add('is-loaded'); };
+          img.onerror = function () {
+            URL.revokeObjectURL(imageUrl);
+            host.className += ' tmhw-notice tmhw-notice-error';
+            host.textContent = 'The downloaded diagram could not be displayed.';
+          };
+          img.src = imageUrl;
+          host.replaceChildren(img);
+          // Keep the object URL alive while the image is displayed; release it
+          // when the viewer is removed from the document.
+          if (typeof MutationObserver === 'function') {
+            const observer = new MutationObserver(function () {
+              if (!host.isConnected) {
+                URL.revokeObjectURL(imageUrl);
+                observer.disconnect();
+              }
+            });
+            observer.observe(document.documentElement, { childList: true, subtree: true });
+          }
+        })
+        .catch(function (error) {
+          console.error('[TeachMate Office] Diagram load failed:', error);
+          host.className += ' tmhw-notice tmhw-notice-error';
+          host.textContent = 'The diagram could not be loaded. Please refresh and try again.';
+        });
+
+      return host;
+    });
+    return true;
+  }
+
+  registerDiagramViewer();
+
   const button = document.getElementById('student-homework-btn');
   if (button) button.addEventListener('click', () => {
     open(auth.currentUser).catch(error => {
