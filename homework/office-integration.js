@@ -98,11 +98,23 @@ import { createHomeworkIdentity } from './homework-identity.js';
       saveDraft: (assignmentId, draft) =>
         api('/homework/drafts/' + encodeURIComponent(assignmentId), { method: 'PUT', body: draft }),
       submit: () => Promise.reject(makeError({ code: 'not_ready', error: 'Submission service is not connected.' })),
+      // The released result only. The server never returns unreleased marks to a student.
+      getResult: async assignmentId => {
+        const result = await api('/homework/results/' + encodeURIComponent(assignmentId));
+        return result.result;
+      },
       getSubmission: async (assignmentId, submissionId) => {
         const result = await api('/homework/submissions/' + encodeURIComponent(assignmentId) + '/' + encodeURIComponent(submissionId));
         return result.submission;
       }
     }
+  };
+
+  services.notifications = {
+    unreadCount: async () => (await api('/homework/notifications/unread-count')).unreadCount || 0,
+    list: async () => api('/homework/notifications?limit=20'),
+    markRead: id => api('/homework/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST', body: {} }),
+    markAllRead: () => api('/homework/notifications/read-all', { method: 'POST', body: {} })
   };
 
   async function open(user) {
