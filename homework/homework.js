@@ -395,6 +395,7 @@
     c.store = createLocalStore(identity.uid + ':' + identity.schoolId + ':', c.svc.storage);
     c.view = 'list';
     c.render();
+    c.pollNotifications();
     return c.loadList(true).then(function () { return c.resumePending(); }).catch(function () {});
   };
 
@@ -536,7 +537,7 @@
         h('div', null,
           h('strong', { class: 'tmhw-name', text: id.name || 'Student' }),
           h('span', { class: 'tmhw-sub', text: [id.className, id.schoolName].filter(Boolean).join(' · ') }))),
-      h('div', { class: 'tmhw-top-actions' },
+      h('div', { class: 'tmhw-top-actions' }, c.bellNode(),
         h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: function () { c.signOut(); } }, 'Sign out')));
   };
 
@@ -806,6 +807,7 @@
   P.cardNode = function (a) {
     var c = this, st = c.statusOf(a);
     return h('li', { class: 'tmhw-assign' },
+      st.key === 'marked' ? h('button', { class: 'tmhw-btn tmhw-btn-primary tmhw-btn-sm tmhw-assign-results', type: 'button', onclick: function () { c.openResult(a.id); } }, 'View results') : null,
       h('button', { class: 'tmhw-assign-btn', type: 'button', onclick: function () { c.openAssignment(a.id); } },
         h('span', { class: 'tmhw-assign-top' },
           h('span', { class: 'tmhw-chip tmhw-chip-' + st.key, text: st.label }),
@@ -956,618 +958,43 @@
         } }, 'Keep what is on this device')));
   };
 
-  P.receiptNode = function (r) {
-    return h('div', { class: 'tmhw-receipt', role: 'status' },
-      h('strong', { text: 'Handed in' }),
-      h('span', { text: r.receivedAt ? 'Received ' + fmtDate(r.receivedAt) + (r.late ? ' (late)' : '') : '' }),
-      r.submissionId ? h('span', { class: 'tmhw-muted', text: 'Receipt: ' + String(r.submissionId).slice(-8).toUpperCase() }) : null,
-      r.feedbackReleased && r.feedback ? h('p', { class: 'tmhw-text', text: 'Teacher feedback: ' + r.feedback }) : null,
-      r.feedbackReleased && r.score != null ? h('p', { class: 'tmhw-text', text: 'Score: ' + r.score }) : null);
+
+  /* ═══ Results and notifications (released marks only; the server enforces this) ═══ */
+
+  P.pollNotifications = function () {
+    var c = this, n = c.svc.notifications;
+    if (!n || !c.alive || !c.identity) return;
+    var gen = c.generation;
+    var next = function () { c.later('notif', 60000, function () { c.pollNotifications(); }); };
+    if (global.document.hidden || !c.online) { next(); return; }
+    n.unreadCount().then(function (count) {
+      if (gen !== c.generation) return;
+      c.state.unread = Number(count) || 0; c.paintBell();
+    }).catch(function () {}).then(function () { if (gen === c.generation) next(); });
   };
 
-  P.pendingNode = function (sub) {
-    var c = this, a = c.attempt;
-    var text = {
-      pending: 'Your homework is ready to send but has not reached the school yet. It is saved on this device and will be sent when you are online.',
-      sending: 'Sending your homework…',
-      unknown: 'We could not confirm that your homework arrived. Your answers are safe on this device. Please do not start again. We are checking.',
-      failed: sub.message || 'Your homework could not be handed in.'
-    }[sub.state] || '';
-    return h('div', { class: 'tmhw-notice ' + (sub.state === 'failed' ? 'tmhw-notice-error' : 'tmhw-notice-warn'), role: 'status', 'aria-live': 'polite' },
-      h('p', { text: text }),
-      (sub.state === 'unknown' || sub.state === 'pending') && c.online
-        ? h('button', { class: 'tmhw-btn tmhw-btn-sm tmhw-btn-ghost', type: 'button', onclick: function () { c.resolveSubmission(a, true); } }, 'Check now') : null);
+  P.paintBell = function () {
+    var c = this, el = c.bellBadge;
+    if (!el) return;
+    var n = c.state.unread || 0;
+    el.textContent = n > 99 ? '99+' : String(n); el.hidden = !n;
+    if (c.bellBtn) c.bellBtn.setAttribute('aria-label', n ? n + ' unread notifications' : 'Notifications');
   };
 
-  /* ── question renderers (replaceable via register('question:<type>')) ── */
-
-  P.questionNode = function (q, i, readOnly) {
-    var c = this, a = c.attempt;
-    var custom = registry['question:' + q.type];
-    var fs = h('fieldset', { class: 'tmhw-q', id: 'tmhw-q' + i, disabled: readOnly },
-      h('legend', { class: 'tmhw-q-head' },
-        h('span', { class: 'tmhw-q-num', text: String(i + 1) }),
-        h('span', { class: 'tmhw-q-type', text: TYPE_LABEL[q.type] || 'Question' }),
-        q.marks ? h('span', { class: 'tmhw-q-marks', text: q.marks + (q.marks === 1 ? ' mark' : ' marks') }) : null,
-        q.required ? h('span', { class: 'tmhw-req', text: 'Required' }) : null),
-      h('p', { class: 'tmhw-q-prompt', text: q.prompt || '' }),
-      q.instructions ? h('p', { class: 'tmhw-muted', text: q.instructions }) : null,
-      mediaNode(c, q));
-    var set = function (v) { c.setAnswer(i, v); };
-    var get = function () { return a.answers[i]; };
-    try {
-      if (custom) fs.appendChild(custom({ question: q, index: i, value: get(), set: set, readOnly: readOnly, assignment: a.assignment, services: c.svc }));
-      else if (BUILTIN[q.type]) fs.appendChild(BUILTIN[q.type](q, i, get, set, c));
-      else fs.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-warn', text: 'This question type (' + q.type + ') is not supported in this version of the app. Ask your teacher, and do not worry: your other answers are saved.' }));
-    } catch (e) {
-      c.log('render-question', e);
-      fs.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: 'This question could not be shown.' }));
-    }
-    fs.appendChild(h('p', { class: 'tmhw-error', id: 'tmhw-err' + i, role: 'alert', hidden: true }));
-    return fs;
-  };
-
-  // Question images load only when they are near the screen.
-  function mediaNode(c, q) {
-    var items = q.media || [];
-    if (!items.length) return null;
-    var wrap = h('div', { class: 'tmhw-media' });
-    items.forEach(function (m) {
-      var slot = h('div', { class: 'tmhw-media-slot', text: 'Loading picture…' });
-      wrap.appendChild(slot);
-      var started = false;
-      function load() {
-        if (started) return; started = true;
-        var assignmentId = c.attempt.id;
-        var meta = c.attempt.assignment.resources && c.attempt.assignment.resources[m.resource];
-        var resourcePromise;
-        if (meta && meta.kind === 'diagram-package') {
-          resourcePromise = c.call(function () { return c.svc.data.getDiagram(assignmentId, m.resource); }).then(function (result) {
-            var renderer = global.TeachMateDiagramEditor;
-            if (!renderer || typeof renderer.renderFlattened !== 'function') {
-              var missing = new Error('The diagram renderer is not available. Refresh the app and try again.');
-              missing.code = 'not_ready'; throw missing;
-            }
-            // Use the same renderer as the teacher editor: crops, rotation,
-            // covers and learner-visible annotations are baked into the image.
-            return renderer.renderFlattened(result.imageBlob, result.diagram, 1600);
-          });
-        } else {
-          resourcePromise = c.call(function () { return c.svc.data.getResource(assignmentId, m.resource); });
-        }
-        resourcePromise.then(function (blob) {
-          clear(slot); slot.classList.add('is-loaded');
-          slot.appendChild(h('img', { src: c.urlFor(blob), alt: m.name || 'Question picture', loading: 'lazy', decoding: 'async' }));
-        }).catch(function (e) {
-          if (e.stale) return;
-          started = false; slot.textContent = 'This picture could not be loaded. ';
-          slot.appendChild(h('button', { class: 'tmhw-link', type: 'button', onclick: load }, 'Try again'));
-        });
-      }
-      if ('IntersectionObserver' in global) {
-        var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); load(); } }, { rootMargin: '300px' });
-        io.observe(slot); c.cleanups.push(function () { io.disconnect(); });
-      } else load();
-    });
-    return wrap;
-  }
-
-  function choice(type, name, label, checked, onchange) {
-    var input = h('input', { type: type, name: name, checked: checked });
-    input.addEventListener('change', function () { onchange(input.checked); });
-    return h('label', { class: 'tmhw-choice' }, input, h('span', { text: label }));
-  }
-  function textInput(multiline, i, get, set, extra) {
-    var el = h(multiline ? 'textarea' : 'input', Object.assign({ class: 'tmhw-input', 'aria-labelledby': 'tmhw-q' + i, maxlength: multiline ? 20000 : 500 }, extra || {}));
-    if (multiline) { el.rows = 6; el.value = get() || ''; } else el.value = get() || '';
-    el.addEventListener('input', function () { set(el.value); });
-    return el;
-  }
-
-  var BUILTIN = {
-    multiple_choice: function (q, i, get, set) {
-      return h('div', { class: 'tmhw-choices', role: 'radiogroup' }, (q.options || []).map(function (o, k) {
-        return choice('radio', 'q' + i, o, get() === k, function (on) { if (on) set(k); });
-      }));
-    },
-    multiple_select: function (q, i, get, set) {
-      return h('div', { class: 'tmhw-choices' }, (q.options || []).map(function (o, k) {
-        return choice('checkbox', 'q' + i + '-' + k, o, (get() || []).indexOf(k) >= 0, function (on) {
-          var cur = (get() || []).slice(), at = cur.indexOf(k);
-          if (on && at < 0) cur.push(k); if (!on && at >= 0) cur.splice(at, 1);
-          set(cur.sort(function (x, y) { return x - y; }));
-        });
-      }));
-    },
-    true_false: function (q, i, get, set) {
-      return h('div', { class: 'tmhw-choices', role: 'radiogroup' },
-        choice('radio', 'q' + i, 'True', get() === 'true', function (on) { if (on) set('true'); }),
-        choice('radio', 'q' + i, 'False', get() === 'false', function (on) { if (on) set('false'); }));
-    },
-    short_answer: function (q, i, get, set) { return textInput(false, i, get, set); },
-    fill_blank: function (q, i, get, set) { return textInput(false, i, get, set, { placeholder: 'Type the missing words' }); },
-    long_answer: function (q, i, get, set) { return textInput(true, i, get, set); },
-    numerical: function (q, i, get, set) {
-      return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }), q.unit ? h('span', { class: 'tmhw-unit', text: q.unit }) : null);
-    },
-    matching: function (q, i, get, set) {
-      var cur = (get() || []).slice();
-      while (cur.length < (q.left || []).length) cur.push(-1);
-      return h('div', { class: 'tmhw-match' }, (q.left || []).map(function (l, k) {
-        var sel = h('select', { class: 'tmhw-input', 'aria-label': 'Match for ' + l });
-        sel.appendChild(h('option', { value: '-1', text: 'Choose…' }));
-        (q.right || []).forEach(function (r, n) { sel.appendChild(h('option', { value: String(n), text: r, selected: cur[k] === n })); });
-        sel.addEventListener('change', function () { cur[k] = Number(sel.value); set(cur.slice()); });
-        return h('div', { class: 'tmhw-match-row' }, h('span', { text: l }), sel);
-      }));
-    },
-    ordering: function (q, i, get, set, c) {
-      var items = q.items || [];
-      var wrap = h('div', { class: 'tmhw-order' });
-      function paint() {
-        var order = Array.isArray(get()) && get().length === items.length ? get().slice() : items.map(function (_, k) { return k; });
-        clear(wrap);
-        var ul = h('ol', { class: 'tmhw-order-list' });
-        order.forEach(function (idx, pos) {
-          ul.appendChild(h('li', null, h('span', { text: items[idx] }),
-            h('span', { class: 'tmhw-order-btns' },
-              h('button', { class: 'tmhw-icon', type: 'button', 'aria-label': 'Move up', disabled: pos === 0, onclick: function () { swap(pos, pos - 1); } }, '↑'),
-              h('button', { class: 'tmhw-icon', type: 'button', 'aria-label': 'Move down', disabled: pos === order.length - 1, onclick: function () { swap(pos, pos + 1); } }, '↓'))));
-        });
-        function swap(a, b) { var t = order[a]; order[a] = order[b]; order[b] = t; set(order.slice()); paint(); }
-        wrap.appendChild(ul);
-        if (!Array.isArray(get())) wrap.appendChild(h('button', { class: 'tmhw-btn tmhw-btn-sm tmhw-btn-ghost', type: 'button', onclick: function () { set(order.slice()); paint(); } }, 'Keep this order'));
-      }
-      paint();
-      return wrap;
-    },
-    diagram: function (q, i, get, set, c) {
-      var box = h('div', { class: 'tmhw-diagram' });
-      var viewer = registry.diagram;
-      var ref = q.diagram && q.diagram.packageResource;
-      if (viewer && ref) {
-        try { box.appendChild(viewer({ assignment: c.attempt.assignment, question: q, resourceId: ref, data: c.svc.data, urlFor: function (b) { return c.urlFor(b); } })); }
-        catch (e) { box.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: 'The diagram could not be shown.' })); }
-      } else if (ref) {
-        box.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-warn', text: 'The diagram viewer has not loaded yet. You can still write your answer below.' }));
-      }
-      if (q.mode === 'draw') box.appendChild(h('p', { class: 'tmhw-muted', text: 'Describe your drawing in words below. Drawing answers are coming soon.' }));
-      box.appendChild(textInput(true, i, get, set, { placeholder: 'Type your answer' }));
-      return box;
-    }
-  };
-
-  /* ═══ 7. Local-first answers + sync ══════════════════════════════════ */
-
-  P.setAnswer = function (i, value) {
-    var c = this, a = c.attempt;
-    if (!a || a.locked) return;
-    if (value == null || value === '') delete a.answers[i]; else a.answers[i] = value;
-    a.version++; a.dirty = true;
-    var err = global.document.getElementById('tmhw-err' + i); if (err) err.hidden = true;
-    c.setSave('saving-local');
-    c.paintProgress();
-    c.later('local', LOCAL_DELAY, function () { c.persistLocal().then(function () { if (c.attempt === a) c.setSave(c.online ? 'saved-local' : 'offline'); }); });
-    c.syncSoon(SYNC_DELAY);
-  };
-
-  P.persistLocal = function () {
-    var c = this, a = c.attempt;
-    if (!a || !c.store) return Promise.resolve();
-    c.state.drafts[a.id] = Object.keys(a.answers).length > 0;
-    return c.store.put('draft:' + a.id, { answers: clone(a.answers), baseRevision: a.baseRevision, dirty: a.dirty, assignmentRevision: a.assignment.revision || 0, updatedAt: new Date().toISOString() });
-  };
-  P.flushLocalOnly = function () { try { if (this.attempt && this.attempt.dirty) this.persistLocal(); } catch (e) {} };
-  P.flushNow = function () {
+  P.bellNode = function () {
     var c = this;
-    c.flushLocalOnly();
-    if (c.attempt && c.attempt.dirty && c.online) c.syncNow();
+    if (!c.svc.notifications) return null;
+    c.bellBadge = h('span', { class: 'tmhw-bell-badge', hidden: true });
+    c.bellBtn = h('button', { class: 'tmhw-bell-btn', type: 'button', 'aria-label': 'Notifications', 'aria-haspopup': 'dialog', onclick: function () { c.openNotifications(); } },
+      h('svg', { viewBox: '0 0 24 24', width: '20', height: '20', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), c.bellBadge);
+    c.bellBtn.firstChild.innerHTML = '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>';
+    c.paintBell();
+    return c.bellBtn;
   };
 
-  P.syncSoon = function (ms) { var c = this; c.later('sync', ms, function () { c.syncNow(); }); };
-
-  P.syncNow = function () {
-    var c = this, a = c.attempt;
-    if (!a || a.syncing || !a.dirty || a.locked || a.conflict) return Promise.resolve();
-    if (!c.online) { c.setSave('offline'); return Promise.resolve(); }
-    a.syncing = true; c.cancel('sync');
-    var v = a.version, snapshot = clone(a.answers), base = a.baseRevision;
-    c.setSave('syncing');
-    return c.persistLocal().then(function () {
-      return c.call(function () { return c.svc.submissions.saveDraft(a.id, { baseRevision: base, assignmentRevision: a.assignment.revision || 0, answers: snapshot }); });
-    }).then(function (res) {
-      if (c.attempt !== a) return;
-      a.syncing = false; a.retries = 0;
-      a.baseRevision = (res && res.revision) || base + 1;
-      if (a.version === v) { a.dirty = false; c.setSave('saved-server'); } else { c.setSave('saving-local'); c.syncSoon(300); }
-      c.persistLocal();
-    }).catch(function (err) {
-      if (err.stale || c.attempt !== a) { a.syncing = false; return; }
-      a.syncing = false;
-      var info = classify(err);
-      c.log('sync', err);
-      if (info.code === 'conflict') {
-        return c.call(function () { return c.svc.submissions.loadDraft(a.id); }).then(function (remote) {
-          if (c.attempt !== a) return;
-          if (!remote || same(cleanAnswers(a.assignment, remote.answers), a.answers)) { a.baseRevision = (remote && remote.revision) || a.baseRevision; a.dirty = false; c.setSave('saved-server'); c.persistLocal(); }
-          else { a.conflict = remote; c.paintViewer(); c.setSave('sync-failed'); }
-        }).catch(function () { c.setSave('sync-failed'); });
-      }
-      if (info.retryable && a.retries < MAX_AUTO_RETRIES) {
-        a.retries++;
-        c.setSave(c.online ? 'sync-retry' : 'offline');
-        c.later('sync', backoff(a.retries), function () { c.syncNow(); });
-      } else {
-        a.saveMsg = info.message; c.setSave('sync-failed');
-      }
-    });
-  };
-
-  P.setSave = function (state) { if (this.attempt) { this.attempt.save = state; this.paintSave(); } };
-  P.paintSave = function () {
-    var a = this.attempt, el = global.document.getElementById('tmhw-save');
-    if (!a || !el) return;
-    var map = {
-      idle: ['', ''], 'saving-local': ['Saving on this device…', 'busy'], 'saved-local': ['Saved on this device · not sent yet', 'warn'],
-      syncing: ['Sending to school…', 'busy'], 'saved-server': ['Saved to school', 'ok'], 'sync-retry': ['Could not send. Trying again…', 'warn'],
-      offline: ['Offline · saved on this device', 'warn'], 'sync-failed': ['Not sent to school · saved on this device', 'bad']
-    };
-    var m = map[a.save] || map.idle;
-    clear(el); el.className = 'tmhw-save' + (m[1] ? ' tmhw-save-' + m[1] : '');
-    el.appendChild(document.createTextNode(m[0]));
-    if (a.save === 'sync-failed' && !a.conflict) {
-      var self = this;
-      el.appendChild(h('button', { class: 'tmhw-link', type: 'button', onclick: function () { a.retries = 0; self.syncNow(); } }, ' Try again'));
-    }
-  };
-
-  /* ═══ 8. Submission: idempotent, never a false "Submitted" ═══════════ */
-
-  P.validateForSubmit = function () {
-    var a = this.attempt, firstBad = -1;
-    (a.assignment.questions || []).forEach(function (q, i) {
-      var bad = q.required && !isAnswered(q, a.answers[i]);
-      var err = global.document.getElementById('tmhw-err' + i);
-      if (err) { err.hidden = !bad; err.textContent = bad ? 'Please answer this question.' : ''; }
-      if (bad && firstBad < 0) firstBad = i;
-    });
-    return firstBad;
-  };
-
-  P.askSubmit = function () {
-    var c = this, a = c.attempt;
-    if (!a || a.locked || (a.sub && a.sub.state !== 'failed') || a.submitting) return;
-    if (a.assignment.status === 'closed') return;
-    var bad = c.validateForSubmit();
-    if (bad >= 0) {
-      var el = global.document.getElementById('tmhw-q' + bad);
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      return;
-    }
-    var qs = a.assignment.questions || [], blanks = qs.filter(function (q, i) { return !isAnswered(q, a.answers[i]); }).length;
+  P.openNotifications = function () {
+    var c = this, n = c.svc.notifications;
     var overlay = h('div', { class: 'tmhw-modal-back' });
-    var close = function () { overlay.remove(); };
-    overlay.appendChild(h('div', { class: 'tmhw-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tmhw-modal-t' },
-      h('h2', { id: 'tmhw-modal-t', class: 'tmhw-h2', text: 'Hand in this homework?' }),
-      h('p', { class: 'tmhw-text', text: blanks ? blanks + ' question' + (blanks === 1 ? ' is' : 's are') + ' not answered. Once you hand in, you cannot change your answers.' : 'Once you hand in, you cannot change your answers.' }),
-      h('div', { class: 'tmhw-row tmhw-end' },
-        h('button', { class: 'tmhw-btn tmhw-btn-ghost', type: 'button', onclick: close }, 'Keep working'),
-        h('button', { class: 'tmhw-btn tmhw-btn-primary', type: 'button', onclick: function () { close(); c.beginSubmit(); } }, 'Hand in'))));
-    overlay.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-    c.root.appendChild(overlay);
-    var first = overlay.querySelector('button'); if (first) first.focus();
-  };
-
-  P.beginSubmit = function () {
-    var c = this, a = c.attempt;
-    if (!a || a.submitting) return;
-    a.submitting = true;
-    c.cancel('sync');
-    // The id is created once and saved BEFORE anything is sent, so every retry reuses it.
-    var rec = (a.sub && a.sub.state === 'failed' && a.sub.retryable) ? a.sub : null;
-    rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
-    rec.state = 'pending'; delete rec.message;
-    a.sub = rec;
-    c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
-      a.submitting = false;
-      c.paintViewer();
-      c.resolveSubmission(a);
-    });
-  };
-
-  // Send (or re-check) until the server confirms or refuses. Same id every time.
-  P.resolveSubmission = function (a, manual) {
-    var c = this;
-    var rec = a && a.sub;
-    if (!rec || rec.state === 'confirmed') return Promise.resolve();
-    return c.once('submit:' + rec.submissionId, function () { return c.runSubmission(a, rec, manual); }).catch(function () {});
-  };
-
-  P.runSubmission = function (a, rec, manual) {
-    var c = this, tries = 0;
-    function step() {
-      if (!c.alive || c.attempt !== a) return Promise.resolve();
-      if (!c.online) { rec.state = 'pending'; c.store.put('submission:' + a.id, clone(rec)); c.paintViewer(); return Promise.resolve(); }   // waits for the 'online' event
-      // If we may already have sent it, ask the server first. Never send a second copy blindly.
-      var ask = rec.state === 'unknown' || rec.sent
-        ? c.call(function () { return c.svc.submissions.getSubmission(a.id, rec.submissionId); }).catch(function (e) { if (e.stale) throw e; return undefined; })
-        : Promise.resolve(null);
-      return ask.then(function (found) {
-        if (found && found.submissionId) return confirm(found);
-        if (found === undefined) return retryLater(true);      // could not even ask: still unknown
-        rec.state = 'sending'; rec.sent = true; c.paintViewer();
-        return c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
-          return c.call(function () { return c.svc.submissions.submit(a.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers }); });
-        }).then(confirm, function (err) {
-          if (err.stale) throw err;
-          var info = classify(err);
-          c.log('submit', err);
-          if (info.code === 'not_ready' || info.code === 'conflict' || info.code === 'closed' || info.code === 'forbidden' || info.code === 'expired' || info.code === 'invalid' || info.code === 'not_found') {
-            rec.state = 'failed'; rec.retryable = false;
-            rec.message = info.code === 'closed' || info.code === 'expired' ? 'This homework is no longer accepting work, so it could not be handed in. Your answers are still saved.' : info.message;
-            rec.sent = false;
-            c.store.put('submission:' + a.id, clone(rec)); c.paintViewer(); return;
-          }
-          if (info.code === 'auth') { rec.state = 'unknown'; c.store.put('submission:' + a.id, clone(rec)); return; }
-          return retryLater(info.retryable || true);
-        });
-      });
-    }
-    function retryLater() {
-      rec.state = 'unknown';
-      c.store.put('submission:' + a.id, clone(rec)).catch(function () {});
-      c.paintViewer();
-      if (++tries > MAX_AUTO_RETRIES || manual === 'once') return Promise.resolve();
-      return new Promise(function (resolve) { c.later('submit:' + rec.submissionId, backoff(tries), function () { resolve(step()); }); });
-    }
-    function confirm(receipt) {
-      if (!c.alive) return;
-      rec.state = 'confirmed';
-      var r = { assignmentId: a.id, submissionId: receipt.submissionId || rec.submissionId, receivedAt: receipt.receivedAt, status: receipt.status || 'submitted', late: !!receipt.late };
-      c.state.subs[a.id] = r;
-      c.store.remove('submission:' + a.id); c.store.remove('draft:' + a.id);
-      c.state.drafts[a.id] = false;
-      if (c.attempt === a) { a.locked = { receipt: r }; a.sub = null; a.dirty = false; c.paintViewer(); }
-    }
-    return step();
-  };
-
-  // On sign-in or reconnect: finish any submission left half-way on this device.
-  P.resumePending = function () {
-    var c = this;
-    if (!c.store || !c.online || !c.identity) return Promise.resolve();
-    var targets = c.state.assignments.slice();
-    return Promise.all(targets.map(function (as) {
-      return c.store.get('submission:' + as.id).then(function (rec) {
-        if (!rec || rec.state === 'confirmed' || rec.state === 'failed') return;
-        if (c.attempt && c.attempt.id === as.id) return c.resolveSubmission(c.attempt);
-        var shell = { id: as.id, assignment: as, sub: rec, answers: rec.answers, dirty: false };
-        return c.runBackground(shell, rec);
-      }).catch(function () {});
-    }));
-  };
-  // Resolve a stored submission without opening the assignment.
-  P.runBackground = function (shell, rec) {
-    var c = this, g = c.generation;
-    rec.state = 'unknown';
-    return c.call(function () { return c.svc.submissions.getSubmission(shell.id, rec.submissionId); }).then(function (found) {
-      if (found && found.submissionId) return found;
-      return c.call(function () { return c.svc.submissions.submit(shell.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers }); });
-    }).then(function (receipt) {
-      if (g !== c.generation) return;
-      c.state.subs[shell.id] = { assignmentId: shell.id, submissionId: receipt.submissionId || rec.submissionId, receivedAt: receipt.receivedAt, status: receipt.status || 'submitted', late: !!receipt.late };
-      c.store.remove('submission:' + shell.id); c.store.remove('draft:' + shell.id);
-      c.paintList();
-    }).catch(function () { /* stays on the device; tried again next time */ });
-  };
-
-
-  /* ═══ 9. Shared Render service bridge ═══════════════════════════════════
-     Both TeachMate and TeachMate Office use the same Render base URL.
-     Firebase ID tokens are attached to protected requests. Render, not this
-     browser module, decides whether the student may read or submit.
-
-     The Office bootstrap passes:
-       render: {
-         backendUrl: 'https://teachmate-homework.onrender.com',
-         auth: existingFirebaseAuth,
-         enableSubmissionEndpoint: true
-       }
-     The Office integration enables submission only against the matching deployed Render route.
-  */
-  function createRenderClient(options) {
-    options = options || {};
-    var baseUrl = String(options.backendUrl || (global.TEACHMATE_HOMEWORK_CONFIG && global.TEACHMATE_HOMEWORK_CONFIG.backendUrl) || '').trim().replace(/\/+$/, '');
-    var auth = options.auth;
-    var fetcher = options.fetch || global.fetch;
-    var getAssignment = options.getAssignment;
-    var enableSubmissionEndpoint = options.enableSubmissionEndpoint === true;
-    var submissionPath = options.submissionPath || '/homework/submissions';
-
-    function fail(code, message, details) {
-      var e = new Error(message); e.code = code;
-      if (details !== undefined) e.details = details;
-      return e;
-    }
-    function ready() {
-      if (!baseUrl) throw fail('not_configured', 'The shared Render homework URL has not been configured.');
-      if (!/^https:\/\//i.test(baseUrl) && !/^http:\/\/localhost(?::\d+)?$/i.test(baseUrl)) throw fail('configuration', 'The Render homework URL must use HTTPS.');
-      if (!auth || !auth.currentUser) throw fail('auth', 'Please sign in with your student account.');
-      if (auth.currentUser.isAnonymous || typeof auth.currentUser.getIdToken !== 'function') throw fail('auth', 'A signed-in school account is required.');
-      if (typeof fetcher !== 'function') throw fail('not_supported', 'This browser cannot connect to the homework service.');
-      if (global.navigator && global.navigator.onLine === false) throw fail('offline', 'You are offline.');
-    }
-    function serverError(response, body) {
-      var code = body && body.code;
-      if (!code) code = response.status === 401 ? 'auth' : response.status === 403 ? 'forbidden' : response.status === 404 ? 'not_found' : response.status === 409 ? 'conflict' : response.status === 429 ? 'rate_limited' : response.status >= 400 && response.status < 500 ? 'invalid' : 'server';
-      return fail(code, body && body.error || 'The homework service refused the request (' + response.status + ').', { status: response.status });
-    }
-    async function call(method, path, body, timeoutMs) {
-      ready();
-      var user = auth.currentUser;
-      var controller = typeof AbortController === 'function' ? new AbortController() : null;
-      var timer = controller ? global.setTimeout(function () { controller.abort(); }, timeoutMs || 20000) : null;
-      try {
-        async function send(forceRefresh) {
-          var token = await user.getIdToken(!!forceRefresh);
-          var headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
-          var init = { method: method, headers: headers, credentials: 'omit', cache: 'no-store' };
-          if (body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
-          if (controller) init.signal = controller.signal;
-          return fetcher(baseUrl + path, init);
-        }
-        var response;
-        try {
-          response = await send(false);
-          if (response.status === 401) response = await send(true);
-        } catch (e) {
-          if (e && e.name === 'AbortError') throw fail('timeout', 'The homework service took too long to respond.');
-          if (e && e.code) throw e;
-          throw fail('network', 'Could not reach the shared Render homework service.', { cause: e });
-        }
-        var raw = await response.text();
-        var data = {};
-        if (raw) {
-          try { data = JSON.parse(raw); }
-          catch (_) { throw fail('invalid_response', 'The homework service returned an unreadable response.'); }
-        }
-        if (!response.ok) throw serverError(response, data);
-        return data;
-      } finally {
-        if (timer !== null) global.clearTimeout(timer);
-      }
-    }
-    async function getResource(assignmentId, resourceId) {
-      if (typeof getAssignment !== 'function') throw fail('not_configured', 'The published-assignment reader has not been connected.');
-      var assignment = await getAssignment(assignmentId);
-      if (!assignment) throw fail('not_found', 'This homework could not be found.');
-      var meta = assignment.resources && assignment.resources[resourceId];
-      if (!meta) throw fail('not_found', 'This file is not part of the published homework.');
-      var signed = await call('POST', '/homework/resources/sign', { assignmentId: String(assignmentId), resourceIds: [String(resourceId)] });
-      var item = signed && signed.urls && signed.urls[resourceId];
-      if (!item || typeof item.url !== 'string' || !/^https:\/\//i.test(item.url)) throw fail('invalid_response', 'Render did not return a valid temporary download URL.');
-      var response;
-      try {
-        response = await fetcher(item.url, { method: 'GET', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
-      } catch (e) { throw fail('network', 'The homework file could not be downloaded.', { cause: e }); }
-      if (!response.ok) throw fail(response.status === 403 || response.status === 404 ? 'resource_unavailable' : 'storage', 'The homework file could not be downloaded.');
-      var blob = await response.blob();
-      if (blob.size > 15 * 1024 * 1024) throw fail('invalid', 'The homework file is larger than the permitted size.');
-      if (Number.isFinite(Number(meta.size)) && blob.size !== Number(meta.size)) throw fail('corrupt', 'The downloaded file is incomplete.');
-      if (meta.sha256) {
-        if (!global.crypto || !global.crypto.subtle) throw fail('integrity_unavailable', 'This browser cannot verify the downloaded file.');
-        var digest = await global.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-        var hash = Array.prototype.map.call(new Uint8Array(digest), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-        if (hash.toLowerCase() !== String(meta.sha256).toLowerCase()) throw fail('corrupt', 'The downloaded file does not match the version published by your teacher.');
-      }
-      return blob;
-    }
-    async function getDiagram(assignmentId, packageResourceId) {
-      var packageBlob = await getResource(assignmentId, packageResourceId);
-      var pkg;
-      try { pkg = JSON.parse(await packageBlob.text()); }
-      catch (_) { throw fail('corrupt', 'The diagram information could not be read.'); }
-      var imageId = pkg && pkg.image && pkg.image.resourceId;
-      if (!pkg || pkg.schema !== 'teachmate.diagram-package' || !imageId || !pkg.diagram) throw fail('corrupt', 'The diagram package is incomplete.');
-      if (Number(pkg.version) > 1) throw fail('invalid', 'This diagram was created with a newer version of TeachMate.');
-      var imageBlob = await getResource(assignmentId, imageId);
-      return { package: pkg, imageBlob: imageBlob, diagram: pkg.diagram, redacted: !!pkg.redacted };
-    }
-    async function submit(assignmentId, payload) {
-      if (!enableSubmissionEndpoint) throw fail('not_ready', 'Student submission is not enabled on the shared Render service yet. Your answers remain saved on this device.');
-      payload = payload || {};
-      if (!payload.submissionId) throw fail('invalid', 'A stable submission ID is required for safe retries.');
-      var body = {
-        assignmentId: String(assignmentId),
-        submissionId: String(payload.submissionId),
-        assignmentRevision: Number(payload.assignmentRevision) || 0,
-        answers: payload.answers || {}
-      };
-      if (JSON.stringify(body).length > 900 * 1024) throw fail('invalid', 'The submission is too large.');
-      try {
-        var receipt = await call('POST', submissionPath, body, 30000);
-        if (receipt.submissionId && receipt.submissionId !== body.submissionId) throw fail('invalid_response', 'Render returned a different submission reference.');
-        return receipt;
-      } catch (e) {
-        if (e.code === 'network' || e.code === 'timeout') {
-          e.outcomeUnknown = true;
-          e.submissionId = body.submissionId;
-        }
-        throw e;
-      }
-    }
-    return Object.freeze({
-      baseUrl: baseUrl,
-      isConfigured: function () { return !!baseUrl && !!auth && typeof fetcher === 'function'; },
-      health: function () { return call('GET', '/health'); },
-      getResource: getResource,
-      getDiagram: getDiagram,
-      submit: submit
-    });
-  }
-
-  /* ═══ 10. Public API ═════════════════════════════════════════════════ */
-
-  function resolveContainer(c) {
-    if (typeof c === 'string') return global.document.getElementById(c);
-    return c && c.nodeType === 1 ? c : null;
-  }
-  function checkServices(s) {
-    if (!s || typeof s !== 'object') return 'services are missing';
-    if (!s.auth || typeof s.auth.currentIdentity !== 'function') return 'services.auth.currentIdentity is required';
-    if (!s.data || typeof s.data.listAssignments !== 'function' || typeof s.data.getAssignment !== 'function') return 'services.data is incomplete';
-    var sb = s.submissions;
-    if (!sb || ['listMine', 'loadDraft', 'saveDraft', 'submit', 'getSubmission'].some(function (k) { return typeof sb[k] !== 'function'; })) return 'services.submissions is incomplete';
-    return null;
-  }
-
-  var api = {
-    version: VERSION,
-    mount: function (context) {
-      context = context || {};
-      var root = resolveContainer(context.container);
-      if (!root) return Promise.reject(new Error('TMHomework.mount: container not found'));
-      var services = context.services;
-      if (context.render) {
-        try {
-          var renderClient = createRenderClient({
-            backendUrl: context.render.backendUrl,
-            auth: context.render.auth || (services && services.firebaseAuth),
-            fetch: context.render.fetch,
-            getAssignment: services && services.data && services.data.getAssignment,
-            enableSubmissionEndpoint: context.render.enableSubmissionEndpoint === true,
-            submissionPath: context.render.submissionPath
-          });
-          services = Object.assign({}, services, {
-            data: Object.assign({}, services.data, {
-              getResource: renderClient.getResource,
-              getDiagram: renderClient.getDiagram
-            }),
-            submissions: Object.assign({}, services.submissions, {
-              // Final hand-in must go through Render; never fall back to a browser write.
-              submit: renderClient.submit
-            })
-          });
-        } catch (e) {
-          return Promise.reject(new Error('TMHomework.mount: Render connection could not be configured: ' + e.message));
-        }
-      }
-      var bad = checkServices(services);
-      if (bad) return Promise.reject(new Error('TMHomework.mount: ' + bad));
-      if (current) current.destroy();
-      var ctrl = current = new Controller({ root: root, services: services });
-      root.setAttribute('aria-busy', 'false');
-      return ctrl.start(context.identity).then(function () {
-        return { unmount: function () { if (current === ctrl) { current = null; } ctrl.destroy(); } };
-      });
-    },
-    unmount: function () { if (current) { var c = current; current = null; c.destroy(); } },
-    isMounted: function () { return !!(current && current.alive); },
-    // Later components plug in here: register('question:diagram', fn) or register('diagram', fn).
-    register: function (name, impl) { if (typeof impl === 'function') registry[String(name)] = impl; },
-    // Creates the authenticated client for the SAME Render service as TeachMate.
-    createRenderClient: createRenderClient
-  };
-
-  global.TMHomework = Object.freeze(api);
-})(window);
+    var close = function () { overlay.remove(); if (c.bellBtn) c.bellBtn.focus(); };
+    var list = h('ul', { class: 'tmhw-nlist' });
+    var status = h('p', { class: 'tmhw-muted', text: 'Loading…' });
