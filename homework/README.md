@@ -162,3 +162,15 @@ The Office renderer must reconstruct the annotations over the original image. It
 ## Known boundary
 
 The backend and Office code are committed, but this does not by itself prove that Render has deployed the new routes or that Firestore rules and school class identifiers are correct. Complete the deployment checklist and run a real student sign-in, diagram download and submission before treating the receiving side as production-live.
+
+## Mathematics and past papers (v1.2)
+
+* Equations: maths is written in LaTeX between `$ ... $` (inline) or `$$ ... $$` (display). The shared layer
+  `TE/homework/math/tm-math.js` is loaded by both apps (Office loads it from the TE site, like the diagram editor)
+  so teachers and students see identical equations. Plain text such as `\frac{d}{dx}[(x^2+3)^2]` is detected and drawn
+  as a real equation. The equation button opens an offline editor with templates and a live preview.
+* Past papers: the teacher attaches a PDF or photos of the paper, picks it as "the past paper" and lists the
+  questions (1(a), 1(b), 3(a)). Students open the original paper in the in-app viewer and answer by typing or by
+  photographing handwritten work. Photos are shrunk on the phone, uploaded privately, and verified by the server.
+* Safety: maths text is never run as code; KaTeX runs with `trust:false`; length, count and size limits are enforced
+  in the page and on the server; students can only fetch their own photos; teachers only for handed-in work.
