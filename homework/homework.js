@@ -1592,7 +1592,7 @@
     // The id is created once and saved BEFORE anything is sent, so every retry reuses it.
     var rec = (a.sub && a.sub.state === 'failed' && a.sub.retryable) ? a.sub : null;
     rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), contentBlocks: structuredAnswerContent(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
-    if (!rec.contentBlocks) rec.contentBlocks = structuredAnswerContent(a.assignment, rec.answers);
+    if (!rec.contentBlocks || !Object.keys(rec.contentBlocks).length) rec.contentBlocks = structuredAnswerContent(a.assignment, rec.answers);
     rec.state = 'pending'; delete rec.message;
     a.sub = rec;
     c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
@@ -1624,7 +1624,7 @@
         if (found === undefined) return retryLater(true);      // could not even ask: still unknown
         rec.state = 'sending'; rec.sent = true; c.paintViewer();
         return c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
-          return c.call(function () { return c.svc.submissions.submit(a.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks || structuredAnswerContent(a.assignment, rec.answers) }); });
+          return c.call(function () { return c.svc.submissions.submit(a.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks && Object.keys(rec.contentBlocks).length ? rec.contentBlocks : structuredAnswerContent(a.assignment, rec.answers) }); });
         }).then(confirm, function (err) {
           if (err.stale) throw err;
           var info = classify(err);
@@ -1679,7 +1679,7 @@
     rec.state = 'unknown';
     return c.call(function () { return c.svc.submissions.getSubmission(shell.id, rec.submissionId); }).then(function (found) {
       if (found && found.submissionId) return found;
-      return c.call(function () { return c.svc.submissions.submit(shell.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks || structuredAnswerContent(shell.assignment, rec.answers) }); });
+      return c.call(function () { return c.svc.submissions.submit(shell.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks && Object.keys(rec.contentBlocks).length ? rec.contentBlocks : structuredAnswerContent(shell.assignment, rec.answers) }); });
     }).then(function (receipt) {
       if (g !== c.generation) return;
       c.state.subs[shell.id] = { assignmentId: shell.id, submissionId: receipt.submissionId || rec.submissionId, receivedAt: receipt.receivedAt, status: receipt.status || 'submitted', late: !!receipt.late };
