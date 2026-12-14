@@ -89,17 +89,17 @@
       document.head.appendChild(s);
     } catch (e) { /* equations then show as text */ }
   }
-  function mathRender(node, text) {
+  function mathRender(node, text, content) {
     text = text == null ? '' : String(text);
-    if (global.TMMath) { global.TMMath.renderInto(node, text); return node; }
+    if (global.TMMath) { if (content && global.TMMath.renderStructured) global.TMMath.renderStructured(node, content); else global.TMMath.renderInto(node, text); return node; }
     node.textContent = text;
-    mathPending.push({ node: node, text: text });
+    mathPending.push({ node: node, text: text, content: content || null });
     loadMath();
     return node;
   }
   global.addEventListener('tmmath-ready', function () {
     var list = mathPending; mathPending = [];
-    list.forEach(function (p) { if (p.node.isConnected) global.TMMath.renderInto(p.node, p.text); });
+    list.forEach(function (p) { if (p.node.isConnected) { if (p.content && global.TMMath.renderStructured) global.TMMath.renderStructured(p.node, p.content); else global.TMMath.renderInto(p.node, p.text); } });
     Array.prototype.forEach.call(document.querySelectorAll('[data-tmm-assist]'), function (el) { assistMath(el); });
   });
   function assistMath(el) {
@@ -117,12 +117,14 @@
       if (v == null || v === false) return;
       if (k === 'class') node.className = v;
       else if (k === 'text') node.textContent = v;
-      else if (k === 'mathText') mathRender(node, v);
+      else if (k === 'mathText') node.__tmMathText = v;
+      else if (k === 'mathContent') node.__tmMathContent = v;
       else if (k.indexOf('on') === 0 && typeof v === 'function') node.addEventListener(k.slice(2), v);
       else if (k === 'dataset') Object.keys(v).forEach(function (d) { node.dataset[d] = v[d]; });
       else if (v === true) node.setAttribute(k, '');
       else node.setAttribute(k, String(v));
     });
+    if (attrs && Object.prototype.hasOwnProperty.call(attrs, 'mathText')) mathRender(node, attrs.mathText, attrs.mathContent);
     for (var i = 2; i < arguments.length; i++) append(node, arguments[i]);
     return node;
   }
@@ -943,8 +945,8 @@
         as.estimatedMinutes ? h('span', { text: '≈ ' + as.estimatedMinutes + ' min' }) : null,
         as.totalMarks ? h('span', { text: as.totalMarks + ' marks' }) : null),
       as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', text: as.lateNote }) : null,
-      as.instructions ? h('p', { class: 'tmhw-text', mathText: as.instructions }) : null,
-      as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', mathText: as.assessmentInstructions }) : null,
+      as.instructions ? h('p', { class: 'tmhw-text', mathText: as.instructions, mathContent: as.instructionsContent }) : null,
+      as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', mathText: as.assessmentInstructions, mathContent: as.assessmentInstructionsContent }) : null,
       paperNode(c, as), attachmentsNode(c, as)));
 
     if (closed) body.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: 'This homework is closed. You can read it but you can no longer hand it in.' }));
@@ -1109,18 +1111,18 @@
     if (r.correction) wrap.appendChild(h('div', { class: 'tmhw-notice tmhw-notice-warn', role: 'status' },
       h('strong', { text: 'Corrected result (version ' + r.version + '). ' }), h('span', { text: r.correction.reason || 'Your teacher updated your marks.' })));
     if (r.releasedAt) wrap.appendChild(h('p', { class: 'tmhw-muted', text: 'Released ' + fmtDate(r.releasedAt) + (r.late ? ' · handed in late' : '') }));
-    if (r.overallFeedback) wrap.appendChild(h('section', { class: 'tmhw-res-fb' }, h('strong', { text: 'Teacher feedback' }), h('p', { class: 'tmhw-text', mathText: r.overallFeedback })));
+    if (r.overallFeedback) wrap.appendChild(h('section', { class: 'tmhw-res-fb' }, h('strong', { text: 'Teacher feedback' }), h('p', { class: 'tmhw-text', mathText: r.overallFeedback, mathContent: r.overallFeedbackContent })));
     if (r.legacy) wrap.appendChild(h('p', { class: 'tmhw-muted', text: 'Question-by-question marks are not available for this older result.' }));
     (r.questions || []).forEach(function (q, i) {
       var full = q.maxMarks > 0 && q.awarded >= q.maxMarks;
       wrap.appendChild(h('article', { class: 'tmhw-rq' },
         h('div', { class: 'tmhw-rq-head' }, h('span', { class: 'tmhw-q-num', text: String((q.index != null ? q.index : i) + 1) }),
           h('span', { class: 'tmhw-rq-marks' + (full ? ' is-full' : ''), text: (q.awarded == null ? '–' : q.awarded) + ' / ' + q.maxMarks })),
-        q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', mathText: q.prompt }) : null,
+        q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', mathText: q.prompt, mathContent: q.promptContent }) : null,
         h('div', { class: 'tmhw-rq-label', text: 'Your answer' }),
-        h('div', { class: 'tmhw-rq-answer tmhw-text', mathText: q.answerText || 'No answer given' }),
-        q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', mathText: q.feedback })) : null,
-        q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', mathText: q.modelAnswer })) : null));
+        h('div', { class: 'tmhw-rq-answer tmhw-text', mathText: q.answerText || 'No answer given', mathContent: q.answerContent }),
+        q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', mathText: q.feedback, mathContent: q.feedbackContent })) : null,
+        q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', mathText: q.modelAnswer, mathContent: q.modelAnswerContent })) : null));
     });
     return wrap;
   };
@@ -1159,8 +1161,8 @@
         h('span', { class: 'tmhw-q-type', text: TYPE_LABEL[q.type] || 'Question' }),
         q.marks ? h('span', { class: 'tmhw-q-marks', text: q.marks + (q.marks === 1 ? ' mark' : ' marks') }) : null,
         q.required ? h('span', { class: 'tmhw-req', text: 'Required' }) : null),
-      h('p', { class: 'tmhw-q-prompt', mathText: q.prompt || '' }),
-      q.instructions ? h('p', { class: 'tmhw-muted', mathText: q.instructions }) : null,
+      h('p', { class: 'tmhw-q-prompt', mathText: q.prompt || '', mathContent: q.promptContent }),
+      q.instructions ? h('p', { class: 'tmhw-muted', mathText: q.instructions, mathContent: q.instructionsContent }) : null,
       mediaNode(c, q));
     var set = function (v) { c.setAnswer(i, v); };
     var get = function () { return a.answers[i]; };
