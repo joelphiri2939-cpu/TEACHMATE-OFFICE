@@ -284,6 +284,17 @@
     return out;
   }
 
+  function structuredAnswerContent(assignment, answers) {
+    var out = {}, math = global.TMMath;
+    if (!math || typeof math.toStructured !== 'function') return out;
+    (assignment.questions || []).forEach(function (q, i) {
+      var value = answers && answers[String(i)];
+      var text = typeof value === 'string' ? value : value && typeof value === 'object' && typeof value.text === 'string' ? value.text : '';
+      if (text) out[String(i)] = math.toStructured(text);
+    });
+    return out;
+  }
+
   /* ═══ 4. Controller ═══════════════════════════════════════════════════ */
 
   var registry = {};     // later components: register('question:diagram', fn), register('diagram', fn)
@@ -1486,7 +1497,7 @@
     var v = a.version, snapshot = clone(a.answers), base = a.baseRevision;
     c.setSave('syncing');
     return c.persistLocal().then(function () {
-      return c.call(function () { return c.svc.submissions.saveDraft(a.id, { baseRevision: base, assignmentRevision: a.assignment.revision || 0, answers: snapshot }); });
+      return c.call(function () { return c.svc.submissions.saveDraft(a.id, { baseRevision: base, assignmentRevision: a.assignment.revision || 0, answers: snapshot, contentBlocks: structuredAnswerContent(a.assignment, snapshot) }); });
     }).then(function (res) {
       if (c.attempt !== a) return;
       a.syncing = false; a.retries = 0;
@@ -1577,7 +1588,8 @@
     c.cancel('sync');
     // The id is created once and saved BEFORE anything is sent, so every retry reuses it.
     var rec = (a.sub && a.sub.state === 'failed' && a.sub.retryable) ? a.sub : null;
-    rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
+    rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), contentBlocks: structuredAnswerContent(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
+    if (!rec.contentBlocks) rec.contentBlocks = structuredAnswerContent(a.assignment, rec.answers);
     rec.state = 'pending'; delete rec.message;
     a.sub = rec;
     c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
@@ -1609,7 +1621,7 @@
         if (found === undefined) return retryLater(true);      // could not even ask: still unknown
         rec.state = 'sending'; rec.sent = true; c.paintViewer();
         return c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
-          return c.call(function () { return c.svc.submissions.submit(a.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers }); });
+          return c.call(function () { return c.svc.submissions.submit(a.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks || structuredAnswerContent(a.assignment, rec.answers) }); });
         }).then(confirm, function (err) {
           if (err.stale) throw err;
           var info = classify(err);
@@ -1664,7 +1676,7 @@
     rec.state = 'unknown';
     return c.call(function () { return c.svc.submissions.getSubmission(shell.id, rec.submissionId); }).then(function (found) {
       if (found && found.submissionId) return found;
-      return c.call(function () { return c.svc.submissions.submit(shell.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers }); });
+      return c.call(function () { return c.svc.submissions.submit(shell.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks || structuredAnswerContent(shell.assignment, rec.answers) }); });
     }).then(function (receipt) {
       if (g !== c.generation) return;
       c.state.subs[shell.id] = { assignmentId: shell.id, submissionId: receipt.submissionId || rec.submissionId, receivedAt: receipt.receivedAt, status: receipt.status || 'submitted', late: !!receipt.late };
