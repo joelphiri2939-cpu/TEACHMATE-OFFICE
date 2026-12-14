@@ -83,6 +83,7 @@ import { createHomeworkIdentity } from './homework-identity.js';
       if (!question.instructionsContent) question.instructionsContent = math.toStructured(question.instructions || '');
       ['options', 'left', 'right', 'items'].forEach(key => { if (Array.isArray(question[key]) && !question[key + 'Content']) question[key + 'Content'] = question[key].map(value => math.toStructured(value)); });
       if (question.unit && !question.unitContent) question.unitContent = math.toStructured(question.unit);
+      if (Array.isArray(question.parts)) question.parts.forEach(part => { if (!part.labelContent) part.labelContent = math.toStructured(part.label || ''); if (!part.unitContent) part.unitContent = math.toStructured(part.unit || ''); });
     });
     assignment.contentVersion = 1;
     return assignment;
