@@ -864,7 +864,7 @@
         h('span', { class: 'tmhw-assign-top' },
           h('span', { class: 'tmhw-chip tmhw-chip-' + st.key, text: st.label }),
           h('span', { class: 'tmhw-subject', text: a.subject || '' })),
-        h('strong', { class: 'tmhw-assign-title', text: a.title || 'Homework' }),
+        h('strong', { class: 'tmhw-assign-title', mathText: a.title || 'Homework', mathContent: a.titleContent }),
         h('span', { class: 'tmhw-assign-meta' },
           h('span', { text: 'Due ' + fmtDate(a.dueAt) }),
           h('span', { text: (a.questionCount || (a.questions || []).length || 0) + ' questions' }),
@@ -940,12 +940,12 @@
       h('span', { class: 'tmhw-save', id: 'tmhw-save', role: 'status', 'aria-live': 'polite' })));
     body.appendChild(h('section', { class: 'tmhw-card tmhw-intro' },
       h('div', { class: 'tmhw-assign-top' }, h('span', { class: 'tmhw-chip tmhw-chip-' + st.key, text: st.label }), h('span', { class: 'tmhw-subject', text: as.subject || '' })),
-      h('h1', { class: 'tmhw-h1', text: as.title || 'Homework' }),
+      h('h1', { class: 'tmhw-h1', mathText: as.title || 'Homework', mathContent: as.titleContent }),
       h('p', { class: 'tmhw-meta' },
         h('span', { text: 'Due ' + fmtDate(as.dueAt) }),
         as.estimatedMinutes ? h('span', { text: '≈ ' + as.estimatedMinutes + ' min' }) : null,
         as.totalMarks ? h('span', { text: as.totalMarks + ' marks' }) : null),
-      as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', text: as.lateNote }) : null,
+      as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', mathText: as.lateNote, mathContent: as.lateNoteContent }) : null,
       as.instructions ? h('p', { class: 'tmhw-text', mathText: as.instructions, mathContent: as.instructionsContent }) : null,
       as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', mathText: as.assessmentInstructions, mathContent: as.assessmentInstructionsContent }) : null,
       paperNode(c, as), attachmentsNode(c, as)));
@@ -1224,10 +1224,10 @@
     return wrap;
   }
 
-  function choice(type, name, label, checked, onchange) {
+  function choice(type, name, label, checked, onchange, content) {
     var input = h('input', { type: type, name: name, checked: checked });
     input.addEventListener('change', function () { onchange(input.checked); });
-    return h('label', { class: 'tmhw-choice' }, input, h('span', { text: label }));
+    return h('label', { class: 'tmhw-choice' }, input, h('span', { mathText: label, mathContent: content }));
   }
   function textInput(multiline, i, get, set, extra) {
     var el = h(multiline ? 'textarea' : 'input', Object.assign({ class: 'tmhw-input', 'aria-labelledby': 'tmhw-q' + i, maxlength: multiline ? 20000 : 500 }, extra || {}));
@@ -1392,7 +1392,7 @@
   var BUILTIN = {
     multiple_choice: function (q, i, get, set) {
       return h('div', { class: 'tmhw-choices', role: 'radiogroup' }, (q.options || []).map(function (o, k) {
-        return choice('radio', 'q' + i, o, get() === k, function (on) { if (on) set(k); });
+        return choice('radio', 'q' + i, o, get() === k, function (on) { if (on) set(k); }, q.optionsContent && q.optionsContent[k]);
       }));
     },
     multiple_select: function (q, i, get, set) {
@@ -1401,7 +1401,7 @@
           var cur = (get() || []).slice(), at = cur.indexOf(k);
           if (on && at < 0) cur.push(k); if (!on && at >= 0) cur.splice(at, 1);
           set(cur.sort(function (x, y) { return x - y; }));
-        });
+        }, q.optionsContent && q.optionsContent[k]);
       }));
     },
     true_false: function (q, i, get, set) {
@@ -1414,7 +1414,7 @@
     long_answer: function (q, i, get, set) { return textInput(true, i, get, set); },
     paper_question: function (q, i, get, set, c) { return paperAnswerNode(q, i, get, set, c); },
     numerical: function (q, i, get, set) {
-      return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }), q.unit ? h('span', { class: 'tmhw-unit', text: q.unit }) : null);
+      return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }), q.unit ? h('span', { class: 'tmhw-unit', mathText: q.unit, mathContent: q.unitContent }) : null);
     },
     matching: function (q, i, get, set) {
       var cur = (get() || []).slice();
@@ -1424,7 +1424,7 @@
         sel.appendChild(h('option', { value: '-1', text: 'Choose…' }));
         (q.right || []).forEach(function (r, n) { sel.appendChild(h('option', { value: String(n), text: r, selected: cur[k] === n })); });
         sel.addEventListener('change', function () { cur[k] = Number(sel.value); set(cur.slice()); });
-        return h('div', { class: 'tmhw-match-row' }, h('span', { text: l }), sel);
+        return h('div', { class: 'tmhw-match-row' }, h('span', { mathText: l, mathContent: q.leftContent && q.leftContent[k] }), sel);
       }));
     },
     ordering: function (q, i, get, set, c) {
@@ -1435,7 +1435,7 @@
         clear(wrap);
         var ul = h('ol', { class: 'tmhw-order-list' });
         order.forEach(function (idx, pos) {
-          ul.appendChild(h('li', null, h('span', { text: items[idx] }),
+          ul.appendChild(h('li', null, h('span', { mathText: items[idx], mathContent: q.itemsContent && q.itemsContent[idx] }),
             h('span', { class: 'tmhw-order-btns' },
               h('button', { class: 'tmhw-icon', type: 'button', 'aria-label': 'Move up', disabled: pos === 0, onclick: function () { swap(pos, pos - 1); } }, '↑'),
               h('button', { class: 'tmhw-icon', type: 'button', 'aria-label': 'Move down', disabled: pos === order.length - 1, onclick: function () { swap(pos, pos + 1); } }, '↓'))));
