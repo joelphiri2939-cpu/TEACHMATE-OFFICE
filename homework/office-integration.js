@@ -72,11 +72,17 @@ import { createHomeworkIdentity } from './homework-identity.js';
   function upgradeLegacyAssignment(assignment) {
     const math = global.TMMath;
     if (!assignment || !math || typeof math.toStructured !== 'function') return assignment;
+    if (!assignment.titleContent) assignment.titleContent = math.toStructured(assignment.title || '');
+    if (!assignment.topicContent) assignment.topicContent = math.toStructured(assignment.topic || '');
+    if (!assignment.learningObjectivesContent) assignment.learningObjectivesContent = math.toStructured(assignment.learningObjectives || '');
     if (!assignment.instructionsContent) assignment.instructionsContent = math.toStructured(assignment.instructions || '');
     if (!assignment.assessmentInstructionsContent) assignment.assessmentInstructionsContent = math.toStructured(assignment.assessmentInstructions || '');
+    if (!assignment.lateNoteContent) assignment.lateNoteContent = math.toStructured(assignment.lateNote || '');
     (assignment.questions || []).forEach(question => {
       if (!question.promptContent) question.promptContent = math.toStructured(question.prompt || '');
       if (!question.instructionsContent) question.instructionsContent = math.toStructured(question.instructions || '');
+      ['options', 'left', 'right', 'items'].forEach(key => { if (Array.isArray(question[key]) && !question[key + 'Content']) question[key + 'Content'] = question[key].map(value => math.toStructured(value)); });
+      if (question.unit && !question.unitContent) question.unitContent = math.toStructured(question.unit);
     });
     assignment.contentVersion = 1;
     return assignment;
