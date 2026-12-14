@@ -1238,7 +1238,7 @@
   }
 
   function paperRefs(as) {
-    return (as.questions || []).filter(function (q) { return q.type === 'paper_question'; }).map(function (q) { return q.paperRef || q.prompt; });
+    return (as.questions || []).filter(function (q) { return q.type === 'paper_question' && q.paperRef; }).map(function (q) { return q.paperRef; });
   }
 
   P.openPaper = function (as, button) {
@@ -1261,7 +1261,7 @@
     var btn = h('button', { class: 'tmhw-btn tmhw-btn-primary', type: 'button', onclick: function () { c.openPaper(as, btn); } }, 'Open the paper');
     return h('section', { class: 'tmhw-paper' },
       h('div', null, h('p', { class: 'tmhw-eyebrow', text: 'Past paper' }), h('strong', { text: as.paper.title || 'Examination paper' }),
-        refs.length ? h('p', { class: 'tmhw-muted', text: 'Answer: ' + refs.join(', ') }) : null),
+        h('p', { class: 'tmhw-muted', text: 'Open the original paper, then return here to write or photograph your answers. Your draft stays saved.' })),
       btn);
   }
 
@@ -1316,7 +1316,7 @@
     var wrap = h('div', { class: 'tmhw-paperq' });
     if (a.assignment.paper) {
       var vb = h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: function () { c.openPaper(a.assignment, vb); } }, 'View the paper');
-      wrap.appendChild(h('div', { class: 'tmhw-row' }, h('span', { class: 'tmhw-chip', text: 'Paper question ' + (q.paperRef || '') }), vb));
+      wrap.appendChild(h('div', { class: 'tmhw-row' }, h('span', { class: 'tmhw-chip', text: q.paperRef ? 'Question ' + q.paperRef : 'Answer the assigned questions' }), vb));
     }
     var ta = h('textarea', { class: 'tmhw-input tmhw-textarea', rows: '5', 'aria-label': 'Typed answer for question ' + (i + 1), placeholder: 'Type your working. Use the Equation button for fractions, powers and roots.' });
     ta.value = cur().text || '';
