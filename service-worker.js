@@ -2,7 +2,7 @@
 // Pages: network-first (so security fixes and new versions arrive straight away), cached copy when offline.
 // Static files: cache-first. Firebase / Firestore / payments are never intercepted.
 
-const CACHE_VERSION = 'tm-portal-v13';
+const CACHE_VERSION = 'tm-portal-v14';
 const CACHE_NAME = `${CACHE_VERSION}-shell`;
 
 const APP_SHELL = [
@@ -21,8 +21,8 @@ const APP_SHELL = [
   'https://joelphiri2939-cpu.github.io/TE/homework/math/tm-math.js',
   'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.js',
   'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.css',
-  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/vendor/pdf.min.js',
-  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/vendor/pdf.worker.min.js',
+  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/Vendor/pdf.min.js',
+  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/Vendor/pdf.worker.min.js',
   'https://joelphiri2939-cpu.github.io/TE/homework/math/tm-math.css',
   'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/katex.min.js',
   'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/katex.min.css',
