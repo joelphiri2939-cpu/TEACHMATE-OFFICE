@@ -2,7 +2,7 @@
 // Pages: network-first (so security fixes and new versions arrive straight away), cached copy when offline.
 // Static files: cache-first. Firebase / Firestore / payments are never intercepted.
 
-const CACHE_VERSION = 'tm-portal-v11';
+const CACHE_VERSION = 'tm-portal-v12';
 const CACHE_NAME = `${CACHE_VERSION}-shell`;
 
 const APP_SHELL = [
@@ -19,33 +19,33 @@ const APP_SHELL = [
   './homework/office-integration.js',
   // shared mathematics layer (lives in the TeachMate teacher app repository, same GitHub Pages origin)
   'https://joelphiri2939-cpu.github.io/TE/homework/math/tm-math.js',
-  'https://joelphiri2939-cpu.github.io/TE/homework/paper/paper-viewer.js',
-  'https://joelphiri2939-cpu.github.io/TE/homework/paper/paper-viewer.css',
-  'https://joelphiri2939-cpu.github.io/TE/homework/paper/vendor/pdf.min.js',
-  'https://joelphiri2939-cpu.github.io/TE/homework/paper/vendor/pdf.worker.min.js',
+  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.js',
+  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.css',
+  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/vendor/pdf.min.js',
+  'https://joelphiri2939-cpu.github.io/TE/homework/Paper/vendor/pdf.worker.min.js',
   'https://joelphiri2939-cpu.github.io/TE/homework/math/tm-math.css',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/katex.min.js',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/katex.min.css',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_AMS-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Caligraphic-Bold.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Caligraphic-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Fraktur-Bold.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Fraktur-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Main-Bold.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Main-BoldItalic.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Main-Italic.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Main-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Math-BoldItalic.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Math-Italic.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_SansSerif-Bold.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_SansSerif-Italic.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_SansSerif-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Script-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Size1-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Size2-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Size3-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Size4-Regular.woff2',
-  'https://joelphiri2939-cpu.github.io/TE/homework/math/vendor/fonts/KaTeX_Typewriter-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/katex.min.js',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/katex.min.css',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_AMS-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Caligraphic-Bold.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Caligraphic-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Fraktur-Bold.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Fraktur-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Main-Bold.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Main-BoldItalic.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Main-Italic.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Main-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Math-BoldItalic.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Math-Italic.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_SansSerif-Bold.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_SansSerif-Italic.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_SansSerif-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Script-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Size1-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Size2-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Size3-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Size4-Regular.woff2',
+  'https://joelphiri2939-cpu.github.io/TE/homework/math/Vendor/fonts/KaTeX_Typewriter-Regular.woff2',
   './icons/icon-192-1.png',
   './icons/icon-512-1.png'
 ];

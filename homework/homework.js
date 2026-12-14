@@ -1226,7 +1226,7 @@
 
   /* ═══ Past papers and handwritten answers ═══════════════════════════════ */
 
-  var PAPER_URL = global.TM_PAPER_URL || 'https://joelphiri2939-cpu.github.io/TE/homework/paper/paper-viewer.js';
+  var PAPER_URL = global.TM_PAPER_URL || 'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.js';
   function loadPaperViewer() {
     if (global.TMPaper) return Promise.resolve(global.TMPaper);
     return new Promise(function (resolve, reject) {
