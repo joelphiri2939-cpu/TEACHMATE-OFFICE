@@ -288,11 +288,12 @@
 
   function structuredAnswerContent(assignment, answers) {
     var out = {}, math = global.TMMath;
-    if (!math || typeof math.toStructured !== 'function') return out;
     (assignment.questions || []).forEach(function (q, i) {
       var value = answers && answers[String(i)];
       var text = typeof value === 'string' ? value : value && typeof value === 'object' && typeof value.text === 'string' ? value.text : '';
-      if (text) out[String(i)] = math.toStructured(text);
+      if (text) out[String(i)] = math && typeof math.toStructured === 'function'
+        ? math.toStructured(text)
+        : { schema: 'teachmate.rich-content', version: 1, blocks: [{ type: 'text', text: text }] };
     });
     return out;
   }
