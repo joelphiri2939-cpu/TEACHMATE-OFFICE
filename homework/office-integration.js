@@ -69,6 +69,42 @@ import { createHomeworkIdentity } from './homework-identity.js';
     signOut: () => identityManager.signOut()
   };
 
+  function upgradeLegacyAssignment(assignment) {
+    const math = global.TMMath;
+    if (!assignment || !math || typeof math.toStructured !== 'function') return assignment;
+    if (!assignment.instructionsContent) assignment.instructionsContent = math.toStructured(assignment.instructions || '');
+    if (!assignment.assessmentInstructionsContent) assignment.assessmentInstructionsContent = math.toStructured(assignment.assessmentInstructions || '');
+    (assignment.questions || []).forEach(question => {
+      if (!question.promptContent) question.promptContent = math.toStructured(question.prompt || '');
+      if (!question.instructionsContent) question.instructionsContent = math.toStructured(question.instructions || '');
+    });
+    assignment.contentVersion = 1;
+    return assignment;
+  }
+  function upgradeLegacyDraft(draft) {
+    const math = global.TMMath;
+    if (!draft || !math || typeof math.toStructured !== 'function') return draft;
+    draft.answerContent = draft.answerContent || {};
+    Object.keys(draft.answers || {}).forEach(key => {
+      const value = draft.answers[key];
+      const text = typeof value === 'string' ? value : value && typeof value.text === 'string' ? value.text : '';
+      if (text && !draft.answerContent[key]) draft.answerContent[key] = math.toStructured(text);
+    });
+    return draft;
+  }
+  function upgradeLegacyResult(result) {
+    const math = global.TMMath;
+    if (!result || !math || typeof math.toStructured !== 'function') return result;
+    if (!result.overallFeedbackContent) result.overallFeedbackContent = math.toStructured(result.overallFeedback || '');
+    (result.questions || []).forEach(question => {
+      if (!question.promptContent) question.promptContent = math.toStructured(question.prompt || '');
+      if (!question.answerContent) question.answerContent = math.toStructured(question.answerText || '');
+      if (!question.feedbackContent) question.feedbackContent = math.toStructured(question.feedback || '');
+      if (question.modelAnswer && !question.modelAnswerContent) question.modelAnswerContent = math.toStructured(question.modelAnswer);
+    });
+    return result;
+  }
+
   const services = {
     auth: authService,
     firebaseAuth: auth,
@@ -81,7 +117,7 @@ import { createHomeworkIdentity } from './homework-identity.js';
       },
       getAssignment: async id => {
         const result = await api('/homework/assignments/' + encodeURIComponent(id));
-        return result.assignment;
+        return upgradeLegacyAssignment(result.assignment);
       },
       getResource: async (assignmentId, resourceId) => {
         const assignment = await services.data.getAssignment(assignmentId);
@@ -128,7 +164,7 @@ import { createHomeworkIdentity } from './homework-identity.js';
       },
       loadDraft: async assignmentId => {
         const result = await api('/homework/drafts/' + encodeURIComponent(assignmentId));
-        return result.draft;
+        return upgradeLegacyDraft(result.draft);
       },
       saveDraft: (assignmentId, draft) =>
         api('/homework/drafts/' + encodeURIComponent(assignmentId), { method: 'PUT', body: Object.assign({}, draft, { assignmentId }) }),
@@ -137,7 +173,7 @@ import { createHomeworkIdentity } from './homework-identity.js';
       // The released result only. The server never returns unreleased marks to a student.
       getResult: async assignmentId => {
         const result = await api('/homework/results/' + encodeURIComponent(assignmentId));
-        return result.result;
+        return upgradeLegacyResult(result.result);
       },
       getSubmission: async (assignmentId, submissionId) => {
         const result = await api('/homework/submissions/' + encodeURIComponent(assignmentId) + '/' + encodeURIComponent(submissionId));
