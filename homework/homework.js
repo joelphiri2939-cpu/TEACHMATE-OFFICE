@@ -91,7 +91,7 @@
   }
   function mathRender(node, text, content) {
     text = text == null ? '' : String(text);
-    if (global.TMMath) { if (content && global.TMMath.renderStructured) global.TMMath.renderStructured(node, content); else global.TMMath.renderInto(node, text); return node; }
+    if (global.TMMath) { try { if (content && global.TMMath.renderStructured) global.TMMath.renderStructured(node, content); else global.TMMath.renderInto(node, text); } catch (error) { global.TMMath.renderInto(node, text); } return node; }
     node.textContent = text;
     mathPending.push({ node: node, text: text, content: content || null });
     loadMath();
@@ -99,7 +99,7 @@
   }
   global.addEventListener('tmmath-ready', function () {
     var list = mathPending; mathPending = [];
-    list.forEach(function (p) { if (p.node.isConnected) { if (p.content && global.TMMath.renderStructured) global.TMMath.renderStructured(p.node, p.content); else global.TMMath.renderInto(p.node, p.text); } });
+    list.forEach(function (p) { if (p.node.isConnected) { try { if (p.content && global.TMMath.renderStructured) global.TMMath.renderStructured(p.node, p.content); else global.TMMath.renderInto(p.node, p.text); } catch (error) { global.TMMath.renderInto(p.node, p.text); } } });
     Array.prototype.forEach.call(document.querySelectorAll('[data-tmm-assist]'), function (el) { assistMath(el); });
   });
   function assistMath(el) {
