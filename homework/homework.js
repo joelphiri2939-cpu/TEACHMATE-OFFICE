@@ -1248,7 +1248,8 @@
     if (button) { button.disabled = true; button.setAttribute('data-label', button.textContent); button.textContent = 'Opening…'; }
     var done = function () { if (button) { button.disabled = false; button.textContent = button.getAttribute('data-label') || 'Open the paper'; } };
     Promise.all([loadPaperViewer(), c.call(function () { return c.svc.data.getResource(as.id, paper.resource); })]).then(function (r) {
-      r[0].open({ blob: r[1], name: file.name || 'paper', type: file.type || r[1].type, title: paper.title || file.name || 'Past paper', questions: paperRefs(as) });
+      c.paperPositions = c.paperPositions || {};
+      r[0].open({ blob: r[1], name: file.name || 'paper', type: file.type || r[1].type, title: paper.title || file.name || 'Past paper', questions: paperRefs(as), scrollTop: c.paperPositions[as.id] || 0, onClose: function (position) { c.paperPositions[as.id] = Math.max(0, Number(position && position.scrollTop) || 0); } });
     }).catch(function (e) {
       if (e && e.stale) return;
       c.toast ? c.toast(classify(e).message) : global.alert(classify(e).message);
