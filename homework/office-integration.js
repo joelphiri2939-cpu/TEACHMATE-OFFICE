@@ -83,8 +83,43 @@ import { createHomeworkIdentity } from './homework-identity.js';
         const result = await api('/homework/assignments/' + encodeURIComponent(id));
         return result.assignment;
       },
-      getResource: () => Promise.reject(makeError({ code: 'not_ready' })),
-      getDiagram: () => Promise.reject(makeError({ code: 'not_ready' }))
+      getResource: async (assignmentId, resourceId) => {
+        const assignment = await services.data.getAssignment(assignmentId);
+        const meta = assignment.resources && assignment.resources[resourceId];
+        if (!meta) throw makeError({ code: 'not_found', error: 'This file is not part of the assignment.' }, 404);
+        const signed = await api('/homework/resources/sign', { method: 'POST', body: { assignmentId, resourceIds: [resourceId] } });
+        const target = signed.urls && signed.urls[resourceId];
+        if (!target || !target.url) throw makeError({ code: 'invalid_response', error: 'The file service did not provide a download address.' }, 502);
+        let response;
+        try { response = await fetch(target.url, { method: 'GET', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }); }
+        catch (cause) { const error = makeError({ code: 'network', error: 'The file could not be downloaded. Check your connection.' }); error.cause = cause; throw error; }
+        if (!response.ok) throw makeError({ code: response.status === 404 ? 'not_found' : 'storage', error: 'The file store could not return this file.' }, response.status);
+        const blob = await response.blob();
+        if (Number.isFinite(Number(meta.size)) && blob.size !== Number(meta.size)) throw makeError({ code: 'corrupt', error: 'The downloaded file is incomplete. Try again.' }, 502);
+        if (meta.sha256 && global.crypto && global.crypto.subtle) {
+          const digest = await global.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+          const hash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+          if (hash !== meta.sha256) throw makeError({ code: 'corrupt', error: 'The downloaded file failed its integrity check. Try again.' }, 502);
+        }
+        return blob;
+      },
+      getDiagram: async (assignmentId, resourceId) => {
+        const assignment = await services.data.getAssignment(assignmentId);
+        const meta = assignment.resources && assignment.resources[resourceId];
+        if (!meta || meta.kind !== 'diagram-package') throw makeError({ code: 'not_found', error: 'This diagram is not part of the assignment.' }, 404);
+        const packageBlob = await services.data.getResource(assignmentId, resourceId);
+        let pkg;
+        try { pkg = JSON.parse(await packageBlob.text()); } catch (_) { throw makeError({ code: 'corrupt', error: 'The diagram description is damaged.' }, 502); }
+        if (!pkg || pkg.schema !== 'teachmate.diagram-package' || !pkg.image || !pkg.diagram || !pkg.image.resourceId) throw makeError({ code: 'corrupt', error: 'The diagram description is incomplete.' }, 502);
+        if (Number(pkg.version) > 1) throw makeError({ code: 'unsupported_version', error: 'This diagram was created with a newer version of TeachMate.' }, 409);
+        const imageBlob = await services.data.getResource(assignmentId, pkg.image.resourceId);
+        if (Number.isFinite(Number(pkg.image.size)) && imageBlob.size !== Number(pkg.image.size)) throw makeError({ code: 'corrupt', error: 'The diagram image is incomplete.' }, 502);
+        const editor = global.TeachMateDiagramEditor;
+        const diagram = editor && typeof editor.normalize === 'function'
+          ? editor.normalize(Object.assign({}, pkg.diagram, { imageId: pkg.image.resourceId }))
+          : Object.assign({}, pkg.diagram, { imageId: pkg.image.resourceId });
+        return { package: pkg, imageBlob, diagram, redacted: !!pkg.redacted };
+      }
     },
     submissions: {
       listMine: async () => {
@@ -96,8 +131,9 @@ import { createHomeworkIdentity } from './homework-identity.js';
         return result.draft;
       },
       saveDraft: (assignmentId, draft) =>
-        api('/homework/drafts/' + encodeURIComponent(assignmentId), { method: 'PUT', body: draft }),
-      submit: () => Promise.reject(makeError({ code: 'not_ready', error: 'Submission service is not connected.' })),
+        api('/homework/drafts/' + encodeURIComponent(assignmentId), { method: 'PUT', body: Object.assign({}, draft, { assignmentId }) }),
+      submit: (assignmentId, payload) =>
+        api('/homework/submissions', { method: 'POST', body: Object.assign({}, payload, { assignmentId }) }),
       // The released result only. The server never returns unreleased marks to a student.
       getResult: async assignmentId => {
         const result = await api('/homework/results/' + encodeURIComponent(assignmentId));
