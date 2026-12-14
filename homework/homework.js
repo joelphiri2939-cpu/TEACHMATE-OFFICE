@@ -67,7 +67,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var SYNC_DELAY = 1500;            // ms after the last keystroke before syncing
   var LOCAL_DELAY = 250;            // ms before writing to IndexedDB
   var BACKOFF_BASE = 1500, BACKOFF_MAX = 30000, MAX_AUTO_RETRIES = 8;
