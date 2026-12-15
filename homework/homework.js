@@ -997,8 +997,7 @@
     var overlay = h('div', { class: 'tmhw-modal-back' });
     var close = function () { overlay.remove(); if (c.bellBtn) c.bellBtn.focus(); };
     var list = h('ul', { class: 'tmhw-nlist' });
-    var status = h('p', { class: 'tmhw-muted', text: 'Loading…' });
-    var all = h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: function () {
+    var status = h('p', { class: 'tmhw-muted', text: 'Loading…' });    var all = h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: function () {
       n.markAllRead().then(function () { c.state.unread = 0; c.paintBell(); Array.prototype.forEach.call(list.querySelectorAll('.is-unread'), function (b) { b.classList.remove('is-unread'); }); }).catch(function () {});
     } }, 'Mark all read');
     overlay.appendChild(h('div', { class: 'tmhw-modal tmhw-modal-wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tmhw-nt' },
