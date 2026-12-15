@@ -1117,7 +1117,7 @@
       wrap.appendChild(h('article', { class: 'tmhw-rq' },
         h('div', { class: 'tmhw-rq-head' }, h('span', { class: 'tmhw-q-num', text: String((q.index != null ? q.index : i) + 1) }),
           h('span', { class: 'tmhw-rq-marks' + (full ? ' is-full' : ''), text: (q.awarded == null ? '–' : q.awarded) + ' / ' + q.maxMarks })),
-        q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', text: q.prompt }) : null,
+        q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', text: q.prompt, dataset: { notationPrompt: 'true' } }) : null,
         h('div', { class: 'tmhw-rq-label', text: 'Your answer' }),
         h('div', { class: 'tmhw-rq-answer tmhw-text', text: q.answerText || 'No answer given', dataset: { notationAnswer: 'true' } }),
         q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', text: q.feedback })) : null,
@@ -1130,6 +1130,8 @@
               h('strong', { text: awarded + ' / ' + part.maxMarks + ' marks' }));
           })) : null,
         q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', text: q.modelAnswer })) : null));
+      var resultPrompt = wrap.lastChild && wrap.lastChild.querySelector('[data-notation-prompt]');
+      if (resultPrompt && global.TMNotation) global.TMNotation.renderInto(resultPrompt, q.prompt || '');
       var answerEl = wrap.lastChild && wrap.lastChild.querySelector('[data-notation-answer]');
       if (answerEl && global.TMNotation) global.TMNotation.renderInto(answerEl, q.answerText || 'No answer given');
     });
@@ -1170,9 +1172,13 @@
         h('span', { class: 'tmhw-q-type', text: TYPE_LABEL[q.type] || 'Question' }),
         q.marks ? h('span', { class: 'tmhw-q-marks', text: q.marks + (q.marks === 1 ? ' mark' : ' marks') }) : null,
         q.required ? h('span', { class: 'tmhw-req', text: 'Required' }) : null),
-      h('p', { class: 'tmhw-q-prompt', text: q.prompt || '' }),
-      q.instructions ? h('p', { class: 'tmhw-muted', text: q.instructions }) : null,
+      h('p', { class: 'tmhw-q-prompt', text: q.prompt || '', dataset: { notationPrompt: 'true' } }),
+      q.instructions ? h('p', { class: 'tmhw-muted', text: q.instructions, dataset: { notationInstructions: 'true' } }) : null,
       mediaNode(c, q));
+    if (global.TMNotation) {
+      var promptNode = fs.querySelector('[data-notation-prompt]'); if (promptNode) global.TMNotation.renderInto(promptNode, q.prompt || '');
+      var instructionsNode = fs.querySelector('[data-notation-instructions]'); if (instructionsNode) global.TMNotation.renderInto(instructionsNode, q.instructions || '');
+    }
     var set = function (v) { c.setAnswer(i, v); };
     var get = function () { return a.answers[i]; };
     try {
