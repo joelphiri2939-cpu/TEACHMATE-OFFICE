@@ -918,7 +918,7 @@
       c.paintProgress();
     }
     c.paintSave();
-    if (global.TMNotation && typeof global.TMNotation.install === 'function') global.TMNotation.install(c.root);
+    if (global.TMNotation && typeof global.TMNotation.enhanceAll === 'function') global.TMNotation.enhanceAll(c.root);
   };
 
   P.paintProgress = function () {
