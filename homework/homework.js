@@ -1260,11 +1260,25 @@
     var hint = h('p', { class: 'tmhw-photo-hint', text: 'For calculations or handwritten working, attach a clear photo. Up to 4 photos per question (3 MB each).' });
     var picker = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, class: 'tmhw-photo-picker', 'aria-label': 'Add photos of handwritten working' });
     var list = h('div', { class: 'tmhw-photo-list' });
+    function removePhoto(id) {
+      var a = c.attempt;
+      if (!a) return;
+      var finish = function () {
+        var photos = answerPhotoIds(get()).filter(function (value) { return value !== id; });
+        set(photos.length ? { text: answerText(get()), photos: photos } : answerText(get()));
+        a.uploadedPhotoIds = (a.uploadedPhotoIds || []).filter(function (value) { return value !== id; });
+        c.store.remove('answer-photo:' + a.id + ':' + id).then(function () { c.persistLocal(); paint(); });
+      };
+      if ((a.uploadedPhotoIds || []).indexOf(id) >= 0) {
+        if (!c.svc.submissions || typeof c.svc.submissions.removeAnswerPhoto !== 'function') { wrap.appendChild(h('p', { class: 'tmhw-photo-error', text: 'This uploaded photo cannot be removed right now.' })); return; }
+        c.call(function () { return c.svc.submissions.removeAnswerPhoto(a.id, id); }).then(finish).catch(function (error) { wrap.appendChild(h('p', { class: 'tmhw-photo-error', text: error && error.message ? error.message : 'Could not remove this photo.' })); });
+      } else finish();
+    }
     function paint() {
       clear(list);
       answerPhotoIds(get()).forEach(function (id) {
         var uploaded = c.attempt && (c.attempt.uploadedPhotoIds || []).indexOf(id) >= 0;
-        var row = h('div', { class: 'tmhw-photo-item' }, h('span', { text: 'Handwritten work · ' + id.slice(-6) }), h('span', { class: uploaded ? 'tmhw-photo-status is-ready' : 'tmhw-photo-status', text: uploaded ? 'Uploaded' : 'Saved · uploads before hand-in' }));
+        var row = h('div', { class: 'tmhw-photo-item' }, h('span', { text: 'Handwritten work · ' + id.slice(-6) }), h('span', { class: uploaded ? 'tmhw-photo-status is-ready' : 'tmhw-photo-status', text: uploaded ? 'Uploaded' : 'Saved · uploads before hand-in' }), h('button', { type: 'button', class: 'tmhw-photo-remove', text: 'Remove', onclick: function () { removePhoto(id); } }));
         list.appendChild(row);
         c.store.get('answer-photo:' + c.attempt.id + ':' + id).then(function (blob) { if (blob && row.isConnected) row.insertBefore(h('img', { class: 'tmhw-photo-thumb', src: c.urlFor(blob), alt: 'Photo of handwritten work' }), row.firstChild); });
       });
@@ -1786,6 +1800,7 @@
         return { photoId: photoId, verified: true };
       },
       verifyAnswerPhotos: function (assignmentId, photoIds) { return call('POST', '/homework/answer-photos/verify', { assignmentId: String(assignmentId), photoIds: photoIds }); },
+      removeAnswerPhoto: function (assignmentId, photoId) { return call('POST', '/homework/answer-photos/remove', { assignmentId: String(assignmentId), photoId: String(photoId) }); },
       submit: submit
     });
   }
