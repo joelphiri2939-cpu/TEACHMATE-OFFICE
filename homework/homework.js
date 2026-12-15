@@ -1180,6 +1180,7 @@
       c.log('render-question', e);
       fs.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: 'This question could not be shown.' }));
     }
+    if (global.TMNotation && typeof global.TMNotation.enhanceAll === 'function') global.TMNotation.enhanceAll(c.root);
     fs.appendChild(h('p', { class: 'tmhw-error', id: 'tmhw-err' + i, role: 'alert', hidden: true }));
     return fs;
   };
@@ -1236,7 +1237,7 @@
   }
   function textInput(multiline, i, get, set, extra) {
     var el = h(multiline ? 'textarea' : 'input', Object.assign({ class: 'tmhw-input', 'aria-labelledby': 'tmhw-q' + i, maxlength: multiline ? 20000 : 500 }, extra || {}));
-    if (multiline) { el.rows = 6; el.value = get() || ''; } else el.value = get() || '';
+    if (multiline) { el.rows = 6; el.value = get() || ''; el.setAttribute('data-tm-notation', 'true'); } else el.value = get() || '';
     el.addEventListener('input', function () { set(el.value); });
     return el;
   }
