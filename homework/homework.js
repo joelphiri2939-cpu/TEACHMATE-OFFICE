@@ -896,6 +896,8 @@
       as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', text: as.lateNote }) : null,
       as.instructions ? h('p', { class: 'tmhw-text', text: as.instructions }) : null,
       as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', text: as.assessmentInstructions }) : null,
+      as.paperInstructions ? h('section', { class: 'tmhw-paper-instructions' }, h('strong', { text: 'Past paper instructions' }), h('p', { class: 'tmhw-text', text: as.paperInstructions })) : null,
+      paperNode(c, as),
       attachmentsNode(c, as)));
 
     if (closed) body.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: 'This homework is closed. You can read it but you can no longer hand it in.' }));
@@ -925,6 +927,50 @@
     qs.forEach(function (q, i) { if (isAnswered(q, a.answers[i])) done++; });
     el.textContent = done + ' of ' + qs.length + ' answered';
   };
+
+  function paperNode(c, as) {
+    var paper = as.paper;
+    if (!paper || !paper.attachmentId) return null;
+    var wrap = h('section', { class: 'tmhw-paper-card' },
+      h('div', { class: 'tmhw-paper-card-copy' },
+        h('span', { class: 'tmhw-paper-eyebrow', text: 'ASSIGNED PAST PAPER' }),
+        h('strong', { class: 'tmhw-paper-title', text: paper.title || 'Past paper' }),
+        h('span', { class: 'tmhw-muted', text: 'Open the original paper, then return here to continue your answers.' })),
+      h('button', { class: 'tmhw-btn tmhw-btn-primary', type: 'button', onclick: function () { openPaperPreview(c, as, paper); } }, 'Open past paper'));
+    return wrap;
+  }
+
+  function openPaperPreview(c, as, paper) {
+    var overlay = h('div', { class: 'tmhw-paper-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': paper.title || 'Past paper' });
+    var panel = h('div', { class: 'tmhw-paper-preview' });
+    var close = function () { overlay.remove(); };
+    panel.appendChild(h('header', { class: 'tmhw-paper-preview-head' },
+      h('div', null, h('strong', { text: paper.title || 'Past paper' }), h('span', { text: 'Your answers remain saved while you view this paper.' })),
+      h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: close }, 'Close paper')));
+    var stage = h('div', { class: 'tmhw-paper-stage' }, h('p', { class: 'tmhw-muted', text: 'Loading past paper…' }));
+    panel.appendChild(stage); overlay.appendChild(panel);
+    overlay.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    c.root.appendChild(overlay);
+    c.call(function () { return c.svc.data.getResource(as.id, paper.attachmentId); }).then(function (blob) {
+      if (!overlay.isConnected) return;
+      clear(stage);
+      var url = c.urlFor(blob);
+      if ((blob.type || '').toLowerCase() === 'application/pdf' || /\.pdf$/i.test(paper.title || '')) {
+        stage.appendChild(h('iframe', { class: 'tmhw-paper-frame', src: url, title: paper.title || 'Past paper PDF' }));
+      } else if (/^image\//i.test(blob.type || '')) {
+        stage.appendChild(h('img', { class: 'tmhw-paper-image', src: url, alt: paper.title || 'Past paper' }));
+      } else {
+        stage.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-warn', text: 'This paper format cannot be previewed in the browser. Ask your teacher to upload a PDF or image.' }));
+      }
+    }).catch(function (err) {
+      if (!overlay.isConnected || err.stale) return;
+      clear(stage);
+      stage.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: classify(err).message }));
+      stage.appendChild(h('button', { class: 'tmhw-btn tmhw-btn-ghost', type: 'button', onclick: close }, 'Close'));
+    });
+    var closeButton = panel.querySelector('button'); if (closeButton) closeButton.focus();
+  }
 
   function attachmentsNode(c, as) {
     var list = as.attachments || [];
@@ -1218,6 +1264,7 @@
     short_answer: function (q, i, get, set) { return textInput(false, i, get, set); },
     fill_blank: function (q, i, get, set) { return textInput(false, i, get, set, { placeholder: 'Type the missing words' }); },
     long_answer: function (q, i, get, set) { return textInput(true, i, get, set); },
+    paper_question: function (q, i, get, set) { return textInput(true, i, get, set, { placeholder: 'Write your answers here. Show all your working.' }); },
     numerical: function (q, i, get, set) {
       return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }), q.unit ? h('span', { class: 'tmhw-unit', text: q.unit }) : null);
     },
