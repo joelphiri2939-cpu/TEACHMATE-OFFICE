@@ -170,3 +170,21 @@ textarea.tmhw-input{resize:vertical;min-height:120px}
 .tmhw-result-parts>strong{font-size:.82rem;color:var(--ink)}
 .tmhw-result-part{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:.88rem}
 .tmhw-result-part strong{white-space:nowrap}
+
+/* Past paper preview and instructions. */
+.tmhw-paper-instructions{display:grid;gap:6px;padding:14px 16px;border:1px solid #f5c9a8;border-radius:16px;background:#fff8f2}
+.tmhw-paper-instructions>strong{font-size:.9rem;color:#9a3d0a}
+.tmhw-paper-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px;border:1px solid #f0c5a8;border-radius:18px;background:linear-gradient(135deg,#fff8f2,#fff)}
+.tmhw-paper-card-copy{display:grid;gap:4px;min-width:0}
+.tmhw-paper-eyebrow{font-size:.68rem;font-weight:900;letter-spacing:.12em;color:#b64b12}
+.tmhw-paper-title{font-size:1rem;overflow-wrap:anywhere}
+.tmhw-paper-back{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:12px;background:rgba(12,18,30,.72);padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.tmhw-paper-preview{width:min(1100px,100%);height:min(92dvh,900px);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;border-radius:18px;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.35)}
+.tmhw-paper-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.tmhw-paper-preview-head>div{display:grid;gap:2px;min-width:0}
+.tmhw-paper-preview-head strong{overflow-wrap:anywhere}
+.tmhw-paper-preview-head span{font-size:.75rem;color:var(--muted)}
+.tmhw-paper-stage{min-height:0;overflow:auto;display:grid;place-items:center;background:#e9edf4}
+.tmhw-paper-frame{width:100%;height:100%;border:0;background:#fff}
+.tmhw-paper-image{display:block;max-width:100%;max-height:100%;object-fit:contain}
+@media(max-width:560px){.tmhw-paper-card{align-items:stretch;flex-direction:column}.tmhw-paper-card .tmhw-btn{width:100%}.tmhw-paper-preview-head{align-items:flex-start}.tmhw-paper-preview-head .tmhw-btn{flex:none}}
