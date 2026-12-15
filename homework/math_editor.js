@@ -100,7 +100,7 @@
   function enhance(textarea) {
     if(!textarea || textarea.__tmNotation) return;
     textarea.__tmNotation=true;
-    var editor=document.createElement('div');editor.className='tmn-editor';editor.contentEditable=textarea.disabled?'false':'true';editor.setAttribute('role','textbox');editor.setAttribute('aria-multiline','true');editor.setAttribute('aria-label',textarea.getAttribute('aria-label')||textarea.getAttribute('placeholder')||'Answer with text and notation');
+    var editor=document.createElement('div');editor.className='tmn-editor';editor.contentEditable=textarea.matches && textarea.matches(':disabled')?'false':'true';editor.setAttribute('role','textbox');editor.setAttribute('aria-multiline','true');editor.setAttribute('aria-label',textarea.getAttribute('aria-label')||textarea.getAttribute('placeholder')||'Answer with text and notation');
     editor.innerHTML=safeHTML(textarea.value).innerHTML;
     textarea.hidden=true;
     textarea.parentNode.insertBefore(editor,textarea);
@@ -111,7 +111,7 @@
     editor.addEventListener('input',sync);
     editor.addEventListener('paste',function(e){e.preventDefault();var txt=(e.clipboardData||global.clipboardData).getData('text/plain');document.execCommand('insertText',false,txt);});
     textarea.__tmNotationRefresh=function(){var v=textarea.value||'';if(serialize(editor)!==safeHTML(v).innerHTML)editor.innerHTML=safeHTML(v).innerHTML;};
-    if(textarea.disabled)editor.contentEditable='false';
+    if(textarea.matches && textarea.matches(':disabled'))editor.contentEditable='false';
   }
   function enhanceAll(root){if(!root)return;Array.prototype.forEach.call(root.querySelectorAll('textarea[data-tm-notation]'),enhance);install(root.closest('.tma-studio')||root.closest('.tmhw')||root);}
   function renderInto(target,value){if(!target)return;target.innerHTML=safeHTML(value).innerHTML;}
