@@ -548,6 +548,7 @@
       if (c.alive && c.identity) { c.teardownSession(); c.showGate('signin', 'You are signed out.'); }
     });
   };
+
   /* ── gate: sign in / forgot password ─────────────────────────────── */
 
   P.gateNode = function () {
@@ -1097,6 +1098,7 @@
   };
 
   /* ── question renderers (replaceable via register('question:<type>')) ── */
+
   P.questionNode = function (q, i, readOnly) {
     var c = this, a = c.attempt;
     var custom = registry['question:' + q.type];
