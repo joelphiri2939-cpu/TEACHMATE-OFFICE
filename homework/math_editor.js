@@ -66,7 +66,7 @@
     if(!root) return;
     if(root.__tmNotationInstalled && root.querySelector('.tmn-launch') && root.querySelector('.tmn-panel')) return;
     root.__tmNotationInstalled=true; INSTALLED.push(root);
-    var host=root.querySelector('.tma-top') || root.querySelector('.tmhw-top-actions') || root;
+    var host=root.querySelector('.tma-top') || root.querySelector('.tmhw-top-actions') || root.querySelector('.tmh-ws-bar') || root;
     var button=document.createElement('button');
     button.type='button'; button.className='tmn-launch'; button.setAttribute('aria-label','Open mathematics and science notation'); button.title='Notation toolbox'; button.textContent='∑';
     var panel=document.createElement('div'); panel.className='tmn-panel'; panel.hidden=true; panel.setAttribute('role','dialog'); panel.setAttribute('aria-label','Notation toolbox');
