@@ -1604,6 +1604,7 @@
       var r = { assignmentId: a.id, submissionId: receipt.submissionId || rec.submissionId, receivedAt: receipt.receivedAt, status: receipt.status || 'submitted', late: !!receipt.late };
       c.state.subs[a.id] = r;
       c.store.remove('submission:' + a.id); c.store.remove('draft:' + a.id);
+      Object.keys(a.answers || {}).forEach(function (key) { answerPhotoIds(a.answers[key]).forEach(function (photoId) { c.store.remove('answer-photo:' + a.id + ':' + photoId); }); });
       c.state.drafts[a.id] = false;
       if (c.attempt === a) { a.locked = { receipt: r }; a.sub = null; a.dirty = false; c.paintViewer(); }
     }
