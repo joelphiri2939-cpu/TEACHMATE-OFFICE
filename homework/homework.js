@@ -1504,13 +1504,14 @@
       answerPhotoIds(a.answers[key]).forEach(function (id) {
         if ((a.uploadedPhotoIds || []).indexOf(id) >= 0) return;
         jobs.push(function () {
-          return c.store.get('answer-photo:' + a.id + ':' + id).then(function (blob) {
-            if (blob) {
+          if (!c.svc.submissions || typeof c.svc.submissions.verifyAnswerPhotos !== 'function') throw new Error('Photo verification is not available right now.');
+          return c.call(function () { return c.svc.submissions.verifyAnswerPhotos(a.id, [id]); }).catch(function (verifyError) {
+            if (['not_found', 'missing', 'corrupt'].indexOf(verifyError && verifyError.code) < 0) throw verifyError;
+            return c.store.get('answer-photo:' + a.id + ':' + id).then(function (blob) {
+              if (!blob) throw new Error('A photo could not be found on this device. Please add it again.');
               if (!c.svc.submissions || typeof c.svc.submissions.uploadAnswerPhoto !== 'function') throw new Error('Photo uploads are not available right now.');
               return c.call(function () { return c.svc.submissions.uploadAnswerPhoto(a.id, id, blob); });
-            }
-            if (!c.svc.submissions || typeof c.svc.submissions.verifyAnswerPhotos !== 'function') throw new Error('A photo could not be verified. Please remove it and add it again.');
-            return c.call(function () { return c.svc.submissions.verifyAnswerPhotos(a.id, [id]); });
+            });
           }).then(function () { a.uploadedPhotoIds = (a.uploadedPhotoIds || []).concat(id); });
         });
       });
