@@ -918,6 +918,7 @@
       c.paintProgress();
     }
     c.paintSave();
+    if (global.TMNotation && typeof global.TMNotation.install === 'function') global.TMNotation.install(c.root);
   };
 
   P.paintProgress = function () {
@@ -1118,7 +1119,7 @@
           h('span', { class: 'tmhw-rq-marks' + (full ? ' is-full' : ''), text: (q.awarded == null ? '–' : q.awarded) + ' / ' + q.maxMarks })),
         q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', text: q.prompt }) : null,
         h('div', { class: 'tmhw-rq-label', text: 'Your answer' }),
-        h('div', { class: 'tmhw-rq-answer tmhw-text', text: q.answerText || 'No answer given' }),
+        h('div', { class: 'tmhw-rq-answer tmhw-text', text: q.answerText || 'No answer given', dataset: { notationAnswer: 'true' } }),
         q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', text: q.feedback })) : null,
         (q.parts || []).length ? h('div', { class: 'tmhw-result-parts' },
           h('strong', { text: 'Sub-question marks' }),
@@ -1129,6 +1130,8 @@
               h('strong', { text: awarded + ' / ' + part.maxMarks + ' marks' }));
           })) : null,
         q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', text: q.modelAnswer })) : null));
+      var answerEl = wrap.lastChild && wrap.lastChild.querySelector('[data-notation-answer]');
+      if (answerEl && global.TMNotation) global.TMNotation.renderInto(answerEl, q.answerText || 'No answer given');
     });
     return wrap;
   };
