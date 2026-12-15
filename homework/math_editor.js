@@ -41,12 +41,13 @@
     var el=node(html), sel=global.getSelection(), range;
     if(sel && sel.rangeCount && editor.contains(sel.anchorNode)) { range=sel.getRangeAt(0); range.deleteContents(); range.insertNode(el); }
     else editor.appendChild(el);
-    var target=targetClass ? el.querySelector('.'+targetClass) : el;
+    var target=targetClass ? el.querySelector(targetClass==='sup'||targetClass==='sub'?targetClass:'.'+targetClass) : el;
     if(target){ var r=document.createRange(); r.selectNodeContents(target); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); RANGE=r.cloneRange(); }
     else { var r2=document.createRange(); r2.setStartAfter(el); r2.collapse(true); sel.removeAllRanges(); sel.addRange(r2); RANGE=r2.cloneRange(); }
     editor.dispatchEvent(new Event('input',{bubbles:true}));
   }
   var groups=[
+    {name:'Simultaneous equations',items:[['Two equations','<span class="tmn-matrix"><span class="tmn-row"><span class="tmn-cell">a₁x+b₁y=c₁</span></span><span class="tmn-row"><span class="tmn-cell">a₂x+b₂y=c₂</span></span></span>','tmn-cell'],['Equation system','{ x+y=0<br>2x−y=0 }']]},
     {name:'Fractions & structures',items:[['Fraction','<span class="tmn-frac"><span class="tmn-num"> </span><span class="tmn-den"> </span></span>','tmn-num'],['Square root','<span class="tmn-root">√<span class="tmn-root-body"> </span></span>','tmn-root-body'],['Nth root','<span class="tmn-root">ⁿ√<span class="tmn-root-body"> </span></span>','tmn-root-body'],['Absolute value','| |'],['Brackets','( )'],['Matrix 2×2','<span class="tmn-matrix"><span class="tmn-row"><span class="tmn-cell"> </span><span class="tmn-cell"> </span></span><span class="tmn-row"><span class="tmn-cell"> </span><span class="tmn-cell"> </span></span></span>','tmn-cell']]},
     {name:'Powers, indices & logs',items:[['Superscript','x<sup> </sup>','sup'],['Subscript','x<sub> </sub>','sub'],['Logarithm','logₐ( )'],['Natural logarithm','ln( )'],['Exponential','e^'],['Power of ten','10ⁿ']]},
     {name:'Arithmetic & algebra',items:[['Plus','+'],['Minus','−'],['Multiply','×'],['Divide','÷'],['Plus or minus','±'],['Equals','='],['Not equal','≠'],['Proportional','∝'],['Infinity','∞'],['Therefore','∴']]},
@@ -62,7 +63,8 @@
     {name:'Compound units & superscripts',items:[['Square metre','m<sup>2</sup>'],['Cubic metre','m<sup>3</sup>'],['Metres per second','m/s'],['Kilometres per hour','km/h'],['Kilograms per cubic metre','kg/m<sup>3</sup>'],['Newton metre','N·m'],['Joule per kilogram','J/kg'],['Per second','s<sup>−1</sup>'],['Micrometre','μm'],['Millimetre','mm']]}
   ];
   function install(root) {
-    if(!root || root.__tmNotationInstalled) return;
+    if(!root) return;
+    if(root.__tmNotationInstalled && root.querySelector('.tmn-launch') && root.querySelector('.tmn-panel')) return;
     root.__tmNotationInstalled=true; INSTALLED.push(root);
     var host=root.querySelector('.tma-top') || root.querySelector('.tmhw-top-actions') || root;
     var button=document.createElement('button');
