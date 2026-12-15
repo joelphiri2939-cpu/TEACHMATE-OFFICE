@@ -985,9 +985,14 @@
     var c = this;
     if (!c.svc.notifications) return null;
     c.bellBadge = h('span', { class: 'tmhw-bell-badge', hidden: true });
-    c.bellBtn = h('button', { class: 'tmhw-bell-btn', type: 'button', 'aria-label': 'Notifications', 'aria-haspopup': 'dialog', onclick: function () { c.openNotifications(); } },
-      h('svg', { viewBox: '0 0 24 24', width: '20', height: '20', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), c.bellBadge);
-    c.bellBtn.firstChild.innerHTML = '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>';
+    var svg = global.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '20'); svg.setAttribute('height', '20');
+    svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+    var path = global.document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0');
+    svg.appendChild(path);
+    c.bellBtn = h('button', { class: 'tmhw-bell-btn', type: 'button', 'aria-label': 'Notifications', 'aria-haspopup': 'dialog', onclick: function () { c.openNotifications(); } }, svg, c.bellBadge);
     c.paintBell();
     return c.bellBtn;
   };
