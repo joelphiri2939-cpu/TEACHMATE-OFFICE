@@ -1281,12 +1281,7 @@
           var a = c.attempt, id = randomId('p_'), next = answerPhotoIds(get()).concat(id);
           return c.store.put('answer-photo:' + a.id + ':' + id, file).then(function () {
             set({ text: answerText(get()), photos: next }); paint();
-            if (c.svc.submissions && typeof c.svc.submissions.uploadAnswerPhoto === 'function') {
-              return c.call(function () { return c.svc.submissions.uploadAnswerPhoto(a.id, id, file); }).then(function () {
-                if (c.attempt !== a) return;
-                a.uploadedPhotoIds = (a.uploadedPhotoIds || []).concat(id); c.persistLocal(); c.syncSoon(250); paint();
-              }).catch(function (error) { if (c.attempt === a) wrap.appendChild(h('p', { class: 'tmhw-photo-error', text: (error && error.message) || 'Photo saved on this device; it will upload before hand-in.' })); });
-            }
+            /* Keep the original image in IndexedDB; upload and verify it once, immediately before hand-in. */
           });
         });
       }, Promise.resolve()).catch(function (error) { wrap.appendChild(h('p', { class: 'tmhw-photo-error', text: error && error.message ? error.message : 'A photo could not be added.' })); });
@@ -1410,6 +1405,10 @@
   P.syncNow = function () {
     var c = this, a = c.attempt;
     if (!a || a.syncing || !a.dirty || a.locked || a.conflict) return Promise.resolve();
+    var pendingPhotos = Object.keys(a.answers || {}).some(function (key) {
+      return answerPhotoIds(a.answers[key]).some(function (id) { return (a.uploadedPhotoIds || []).indexOf(id) < 0; });
+    });
+    if (pendingPhotos) { c.setSave('saved-local'); return Promise.resolve(); }
     if (!c.online) { c.setSave('offline'); return Promise.resolve(); }
     a.syncing = true; c.cancel('sync');
     var v = a.version, snapshot = clone(a.answers), base = a.baseRevision;
