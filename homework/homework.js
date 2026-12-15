@@ -67,7 +67,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.0.0';
   var SYNC_DELAY = 1500;            // ms after the last keystroke before syncing
   var LOCAL_DELAY = 250;            // ms before writing to IndexedDB
   var BACKOFF_BASE = 1500, BACKOFF_MAX = 30000, MAX_AUTO_RETRIES = 8;
@@ -77,39 +77,6 @@
 
   /* ═══ 1. Small utilities ═══════════════════════════════════════════════ */
 
-  /* Mathematics: the ONE shared layer lives in the TeachMate teacher app's repository (homework/math/) and is
-     cached for offline use by this app's service worker. Until it has loaded, text is shown as plain text. */
-  var MATH_URL = global.TM_MATH_URL || 'https://joelphiri2939-cpu.github.io/TE/homework/math/tm-math.js';
-  var mathPending = [];
-  function loadMath() {
-    try {
-      if (global.TMMath || document.getElementById('tmm-script')) return;
-      var s = document.createElement('script');
-      s.id = 'tmm-script'; s.src = MATH_URL; s.async = true;
-      document.head.appendChild(s);
-    } catch (e) { /* equations then show as text */ }
-  }
-  function mathRender(node, text, content) {
-    text = text == null ? '' : String(text);
-    if (global.TMMath) { try { if (content && global.TMMath.renderStructured) global.TMMath.renderStructured(node, content); else global.TMMath.renderInto(node, text); } catch (error) { global.TMMath.renderInto(node, text); } return node; }
-    node.textContent = text;
-    mathPending.push({ node: node, text: text, content: content || null });
-    loadMath();
-    return node;
-  }
-  global.addEventListener('tmmath-ready', function () {
-    var list = mathPending; mathPending = [];
-    list.forEach(function (p) { if (p.node.isConnected) { try { if (p.content && global.TMMath.renderStructured) global.TMMath.renderStructured(p.node, p.content); else global.TMMath.renderInto(p.node, p.text); } catch (error) { global.TMMath.renderInto(p.node, p.text); } } });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-tmm-assist]'), function (el) { assistMath(el); });
-  });
-  function assistMath(el) {
-    // equation button + live preview under an answer box (works for textarea and input)
-    if (!global.TMMath) { el.setAttribute('data-tmm-assist', '1'); loadMath(); return; }
-    el.removeAttribute('data-tmm-assist');
-    if (el.parentNode) global.TMMath.enhance(el);
-    else global.setTimeout(function () { if (el.parentNode) global.TMMath.enhance(el); }, 0);
-  }
-
   function h(tag, attrs) {
     var node = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) {
@@ -117,14 +84,11 @@
       if (v == null || v === false) return;
       if (k === 'class') node.className = v;
       else if (k === 'text') node.textContent = v;
-      else if (k === 'mathText') node.__tmMathText = v;
-      else if (k === 'mathContent') node.__tmMathContent = v;
       else if (k.indexOf('on') === 0 && typeof v === 'function') node.addEventListener(k.slice(2), v);
       else if (k === 'dataset') Object.keys(v).forEach(function (d) { node.dataset[d] = v[d]; });
       else if (v === true) node.setAttribute(k, '');
       else node.setAttribute(k, String(v));
     });
-    if (attrs && Object.prototype.hasOwnProperty.call(attrs, 'mathText')) mathRender(node, attrs.mathText, attrs.mathContent);
     for (var i = 2; i < arguments.length; i++) append(node, arguments[i]);
     return node;
   }
@@ -266,7 +230,6 @@
       case 'true_false': return v === 'true' || v === 'false';
       case 'matching': return Array.isArray(v) && v.length === (q.left || []).length && v.every(function (x) { return typeof x === 'number' && x >= 0; });
       case 'ordering': return Array.isArray(v) && v.length === (q.items || []).length;
-      case 'paper_question': return !!v && typeof v === 'object' && ((typeof v.text === 'string' && norm(v.text) !== '') || (Array.isArray(v.photos) && v.photos.length > 0));
       default: return typeof v === 'string' && norm(v) !== '';
     }
   }
@@ -278,22 +241,7 @@
       if (q.type === 'multiple_choice' && typeof v === 'number') out[i] = v;
       else if (q.type === 'multiple_select' && Array.isArray(v)) out[i] = v.filter(function (x) { return typeof x === 'number'; });
       else if ((q.type === 'matching' || q.type === 'ordering') && Array.isArray(v)) out[i] = v.filter(function (x) { return typeof x === 'number'; });
-      else if (q.type === 'paper_question' && v && typeof v === 'object' && !Array.isArray(v)) {
-        out[i] = { text: typeof v.text === 'string' ? v.text.slice(0, 20000) : '', photos: (Array.isArray(v.photos) ? v.photos : []).filter(function (x) { return typeof x === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(x); }).slice(0, 4) };
-      }
       else if (typeof v === 'string') out[i] = v.slice(0, 20000);
-    });
-    return out;
-  }
-
-  function structuredAnswerContent(assignment, answers) {
-    var out = {}, math = global.TMMath;
-    (assignment.questions || []).forEach(function (q, i) {
-      var value = answers && answers[String(i)];
-      var text = typeof value === 'string' ? value : value && typeof value === 'object' && typeof value.text === 'string' ? value.text : '';
-      if (text) out[String(i)] = math && typeof math.toStructured === 'function'
-        ? math.toStructured(text)
-        : { schema: 'teachmate.rich-content', version: 1, blocks: [{ type: 'text', text: text }] };
     });
     return out;
   }
@@ -864,7 +812,7 @@
         h('span', { class: 'tmhw-assign-top' },
           h('span', { class: 'tmhw-chip tmhw-chip-' + st.key, text: st.label }),
           h('span', { class: 'tmhw-subject', text: a.subject || '' })),
-        h('strong', { class: 'tmhw-assign-title', mathText: a.title || 'Homework', mathContent: a.titleContent }),
+        h('strong', { class: 'tmhw-assign-title', text: a.title || 'Homework' }),
         h('span', { class: 'tmhw-assign-meta' },
           h('span', { text: 'Due ' + fmtDate(a.dueAt) }),
           h('span', { text: (a.questionCount || (a.questions || []).length || 0) + ' questions' }),
@@ -940,15 +888,15 @@
       h('span', { class: 'tmhw-save', id: 'tmhw-save', role: 'status', 'aria-live': 'polite' })));
     body.appendChild(h('section', { class: 'tmhw-card tmhw-intro' },
       h('div', { class: 'tmhw-assign-top' }, h('span', { class: 'tmhw-chip tmhw-chip-' + st.key, text: st.label }), h('span', { class: 'tmhw-subject', text: as.subject || '' })),
-      h('h1', { class: 'tmhw-h1', mathText: as.title || 'Homework', mathContent: as.titleContent }),
+      h('h1', { class: 'tmhw-h1', text: as.title || 'Homework' }),
       h('p', { class: 'tmhw-meta' },
         h('span', { text: 'Due ' + fmtDate(as.dueAt) }),
         as.estimatedMinutes ? h('span', { text: '≈ ' + as.estimatedMinutes + ' min' }) : null,
         as.totalMarks ? h('span', { text: as.totalMarks + ' marks' }) : null),
-      as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', mathText: as.lateNote, mathContent: as.lateNoteContent }) : null,
-      as.instructions ? h('p', { class: 'tmhw-text', mathText: as.instructions, mathContent: as.instructionsContent }) : null,
-      as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', mathText: as.assessmentInstructions, mathContent: as.assessmentInstructionsContent }) : null,
-      paperNode(c, as), attachmentsNode(c, as)));
+      as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', text: as.lateNote }) : null,
+      as.instructions ? h('p', { class: 'tmhw-text', text: as.instructions }) : null,
+      as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', text: as.assessmentInstructions }) : null,
+      attachmentsNode(c, as)));
 
     if (closed) body.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: 'This homework is closed. You can read it but you can no longer hand it in.' }));
     if (a.conflict) body.appendChild(c.conflictNode());
@@ -979,7 +927,7 @@
   };
 
   function attachmentsNode(c, as) {
-    var list = (as.attachments || []).filter(function (f) { return !(as.paper && f.resource === as.paper.resource); });   // the paper has its own viewer
+    var list = as.attachments || [];
     if (!list.length) return null;
     return h('div', { class: 'tmhw-files' }, h('strong', { text: 'Files' }),
       list.map(function (f) {
@@ -1017,14 +965,12 @@
     var c = this, n = c.svc.notifications;
     if (!n || !c.alive || !c.identity) return;
     var gen = c.generation;
-    // every phone polls slowly, with jitter, and backs off after errors, so thousands of students never hit the server together
-    c.pollDelay = c.pollDelay || 180000;
-    var next = function () { c.later('notif', Math.round(c.pollDelay * (0.8 + Math.random() * 0.4)), function () { c.pollNotifications(); }); };
+    var next = function () { c.later('notif', 60000, function () { c.pollNotifications(); }); };
     if (global.document.hidden || !c.online) { next(); return; }
     n.unreadCount().then(function (count) {
       if (gen !== c.generation) return;
-      c.pollDelay = 180000; c.state.unread = Number(count) || 0; c.paintBell();
-    }).catch(function () { c.pollDelay = Math.min((c.pollDelay || 180000) * 2, 900000); }).then(function () { if (gen === c.generation) next(); });
+      c.state.unread = Number(count) || 0; c.paintBell();
+    }).catch(function () {}).then(function () { if (gen === c.generation) next(); });
   };
 
   P.paintBell = function () {
@@ -1112,18 +1058,18 @@
     if (r.correction) wrap.appendChild(h('div', { class: 'tmhw-notice tmhw-notice-warn', role: 'status' },
       h('strong', { text: 'Corrected result (version ' + r.version + '). ' }), h('span', { text: r.correction.reason || 'Your teacher updated your marks.' })));
     if (r.releasedAt) wrap.appendChild(h('p', { class: 'tmhw-muted', text: 'Released ' + fmtDate(r.releasedAt) + (r.late ? ' · handed in late' : '') }));
-    if (r.overallFeedback) wrap.appendChild(h('section', { class: 'tmhw-res-fb' }, h('strong', { text: 'Teacher feedback' }), h('p', { class: 'tmhw-text', mathText: r.overallFeedback, mathContent: r.overallFeedbackContent })));
+    if (r.overallFeedback) wrap.appendChild(h('section', { class: 'tmhw-res-fb' }, h('strong', { text: 'Teacher feedback' }), h('p', { class: 'tmhw-text', text: r.overallFeedback })));
     if (r.legacy) wrap.appendChild(h('p', { class: 'tmhw-muted', text: 'Question-by-question marks are not available for this older result.' }));
     (r.questions || []).forEach(function (q, i) {
       var full = q.maxMarks > 0 && q.awarded >= q.maxMarks;
       wrap.appendChild(h('article', { class: 'tmhw-rq' },
         h('div', { class: 'tmhw-rq-head' }, h('span', { class: 'tmhw-q-num', text: String((q.index != null ? q.index : i) + 1) }),
           h('span', { class: 'tmhw-rq-marks' + (full ? ' is-full' : ''), text: (q.awarded == null ? '–' : q.awarded) + ' / ' + q.maxMarks })),
-        q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', mathText: q.prompt, mathContent: q.promptContent }) : null,
+        q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', text: q.prompt }) : null,
         h('div', { class: 'tmhw-rq-label', text: 'Your answer' }),
-        h('div', { class: 'tmhw-rq-answer tmhw-text', mathText: q.answerText || 'No answer given', mathContent: q.answerContent }),
-        q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', mathText: q.feedback, mathContent: q.feedbackContent })) : null,
-        q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', mathText: q.modelAnswer, mathContent: q.modelAnswerContent })) : null));
+        h('div', { class: 'tmhw-rq-answer tmhw-text', text: q.answerText || 'No answer given' }),
+        q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', text: q.feedback })) : null,
+        q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', text: q.modelAnswer })) : null));
     });
     return wrap;
   };
@@ -1162,8 +1108,8 @@
         h('span', { class: 'tmhw-q-type', text: TYPE_LABEL[q.type] || 'Question' }),
         q.marks ? h('span', { class: 'tmhw-q-marks', text: q.marks + (q.marks === 1 ? ' mark' : ' marks') }) : null,
         q.required ? h('span', { class: 'tmhw-req', text: 'Required' }) : null),
-      h('p', { class: 'tmhw-q-prompt', mathText: q.prompt || '', mathContent: q.promptContent }),
-      q.instructions ? h('p', { class: 'tmhw-muted', mathText: q.instructions, mathContent: q.instructionsContent }) : null,
+      h('p', { class: 'tmhw-q-prompt', text: q.prompt || '' }),
+      q.instructions ? h('p', { class: 'tmhw-muted', text: q.instructions }) : null,
       mediaNode(c, q));
     var set = function (v) { c.setAnswer(i, v); };
     var get = function () { return a.answers[i]; };
@@ -1224,175 +1170,22 @@
     return wrap;
   }
 
-  function choice(type, name, label, checked, onchange, content) {
+  function choice(type, name, label, checked, onchange) {
     var input = h('input', { type: type, name: name, checked: checked });
     input.addEventListener('change', function () { onchange(input.checked); });
-    return h('label', { class: 'tmhw-choice' }, input, h('span', { mathText: label, mathContent: content }));
+    return h('label', { class: 'tmhw-choice' }, input, h('span', { text: label }));
   }
   function textInput(multiline, i, get, set, extra) {
     var el = h(multiline ? 'textarea' : 'input', Object.assign({ class: 'tmhw-input', 'aria-labelledby': 'tmhw-q' + i, maxlength: multiline ? 20000 : 500 }, extra || {}));
     if (multiline) { el.rows = 6; el.value = get() || ''; } else el.value = get() || '';
     el.addEventListener('input', function () { set(el.value); });
-    if (!(extra && extra.inputmode)) assistMath(el);   // numbers-only boxes do not get the equation tools
     return el;
-  }
-
-
-  /* ═══ Past papers and handwritten answers ═══════════════════════════════ */
-
-  var PAPER_URL = global.TM_PAPER_URL || 'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.js';
-  function loadPaperViewer() {
-    if (global.TMPaper) return Promise.resolve(global.TMPaper);
-    return new Promise(function (resolve, reject) {
-      var s = document.createElement('script'); s.src = PAPER_URL; s.async = true;
-      s.onload = function () { global.TMPaper ? resolve(global.TMPaper) : reject(new Error('missing')); };
-      s.onerror = function () { reject(new Error('The paper viewer could not be loaded. Check your connection.')); };
-      document.head.appendChild(s);
-    });
-  }
-
-  function paperRefs(as) {
-    return (as.questions || []).filter(function (q) { return q.type === 'paper_question' && q.paperRef; }).map(function (q) { return q.paperRef; });
-  }
-
-  P.openPaper = function (as, button) {
-    var c = this, paper = as.paper;
-    if (!paper) return;
-    var file = (as.attachments || []).filter(function (f) { return f.resource === paper.resource; })[0] || {};
-    if (button) { button.disabled = true; button.setAttribute('data-label', button.textContent); button.textContent = 'Opening…'; }
-    var done = function () { if (button) { button.disabled = false; button.textContent = button.getAttribute('data-label') || 'Open the paper'; } };
-    Promise.all([loadPaperViewer(), c.call(function () { return c.svc.data.getResource(as.id, paper.resource); })]).then(function (r) {
-      c.paperPositions = c.paperPositions || {};
-      r[0].open({ blob: r[1], name: file.name || 'paper', type: file.type || r[1].type, title: paper.title || file.name || 'Past paper', questions: paperRefs(as), scrollTop: c.paperPositions[as.id] || 0, onClose: function (position) { c.paperPositions[as.id] = Math.max(0, Number(position && position.scrollTop) || 0); } });
-    }).catch(function (e) {
-      if (e && e.stale) return;
-      c.toast ? c.toast(classify(e).message) : global.alert(classify(e).message);
-    }).then(done);
-  };
-
-  function paperNode(c, as) {
-    if (!as.paper) return null;
-    var refs = paperRefs(as);
-    var btn = h('button', { class: 'tmhw-btn tmhw-btn-primary', type: 'button', onclick: function () { c.openPaper(as, btn); } }, 'Open the paper');
-    return h('section', { class: 'tmhw-paper' },
-      h('div', null, h('p', { class: 'tmhw-eyebrow', text: 'Past paper' }), h('strong', { text: as.paper.title || 'Examination paper' }),
-        h('p', { class: 'tmhw-muted', text: 'Open the original paper, then return here to write or photograph your answers. Your draft stays saved.' })),
-      btn);
-  }
-
-  /* photo handling: shrink on the phone first (a 12 MP picture becomes about 300 KB), then upload privately */
-  var PHOTO_MAX_SIDE = 1600, PHOTO_MAX_BYTES = 3 * 1024 * 1024, PHOTO_PER_QUESTION = 4;
-  function randomId() {
-    var a = new Uint8Array(12); (global.crypto || global.msCrypto).getRandomValues(a);
-    return 'p' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-  }
-  function shrinkPhoto(file) {
-    return new Promise(function (resolve, reject) {
-      if (!/^image\//.test(file.type)) { reject(new Error('Choose a picture.')); return; }
-      if (file.size > 25 * 1024 * 1024) { reject(new Error('That picture is too large. Try again at a lower quality.')); return; }
-      var url = global.URL.createObjectURL(file), img = new Image();
-      img.onload = function () {
-        global.URL.revokeObjectURL(url);
-        var scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-        var w = Math.max(1, Math.round(img.naturalWidth * scale)), hgt = Math.max(1, Math.round(img.naturalHeight * scale));
-        var canvas = document.createElement('canvas'); canvas.width = w; canvas.height = hgt;
-        var ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, hgt); ctx.drawImage(img, 0, 0, w, hgt);
-        var quality = 0.82;
-        (function attempt() {
-          canvas.toBlob(function (blob) {
-            if (!blob) { reject(new Error('That picture could not be prepared.')); return; }
-            if (blob.size > PHOTO_MAX_BYTES && quality > 0.4) { quality -= 0.15; attempt(); return; }
-            if (blob.size > PHOTO_MAX_BYTES) { reject(new Error('That picture is still too large.')); return; }
-            resolve(blob);
-          }, 'image/jpeg', quality);
-        })();
-      };
-      img.onerror = function () { global.URL.revokeObjectURL(url); reject(new Error('That file is not a picture the app can read.')); };
-      img.src = url;
-    });
-  }
-  function sha256Hex(blob) {
-    return blob.arrayBuffer().then(function (buf) { return global.crypto.subtle.digest('SHA-256', buf); }).then(function (d) {
-      return Array.prototype.map.call(new Uint8Array(d), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-    });
-  }
-
-  P.photoUrl = function (assignmentId, id) {
-    var c = this; c.photoCache = c.photoCache || {};
-    if (c.photoCache[id]) return Promise.resolve(c.photoCache[id]);
-    return c.call(function () { return c.svc.photos.urls(assignmentId, [id]); }).then(function (map) {
-      var u = map && map[id] && map[id].url; if (u) c.photoCache[id] = u; return u;
-    });
-  };
-
-  // answer for a past-paper question is {text, photos[]}; this builds its box
-  function paperAnswerNode(q, i, get, set, c) {
-    var a = c.attempt, cur = function () { var v = get(); return v && typeof v === 'object' ? v : { text: typeof v === 'string' ? v : '', photos: [] }; };
-    var wrap = h('div', { class: 'tmhw-paperq' });
-    if (a.assignment.paper) {
-      var vb = h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: function () { c.openPaper(a.assignment, vb); } }, 'View the paper');
-      wrap.appendChild(h('div', { class: 'tmhw-row' }, h('span', { class: 'tmhw-chip', text: q.paperRef ? 'Question ' + q.paperRef : 'Answer the assigned questions' }), vb));
-    }
-    var ta = h('textarea', { class: 'tmhw-input tmhw-textarea', rows: '5', 'aria-label': 'Typed answer for question ' + (i + 1), placeholder: 'Type your working. Use the Equation button for fractions, powers and roots.' });
-    ta.value = cur().text || '';
-    ta.addEventListener('input', function () { var v = cur(); set({ text: ta.value, photos: (v.photos || []).slice() }); });
-    wrap.appendChild(ta); assistMath(ta);
-
-    var strip = h('div', { class: 'tmhw-photos' }), note = h('p', { class: 'tmhw-muted tmhw-photonote' });
-    function paint() {
-      strip.textContent = '';
-      (cur().photos || []).forEach(function (id) {
-        var img = h('img', { class: 'tmhw-photo', alt: 'Photo of your working', loading: 'lazy' });
-        var local = c.localPhotos && c.localPhotos[id];
-        if (local) img.src = local; else c.photoUrl(a.assignment.id, id).then(function (u) { if (u) img.src = u; }).catch(function () { img.alt = 'Photo could not be shown'; });
-        strip.appendChild(h('div', { class: 'tmhw-photobox' }, img,
-          h('button', { class: 'tmhw-photo-x', type: 'button', 'aria-label': 'Remove this photo', onclick: function () {
-            var v = cur(), next = (v.photos || []).filter(function (x) { return x !== id; });
-            set({ text: v.text || '', photos: next }); paint();
-            c.call(function () { return c.svc.photos.remove(a.assignment.id, id); }).catch(function () { /* the quota is freed on the next successful remove */ });
-          } }, '×')));
-      });
-      var left = PHOTO_PER_QUESTION - (cur().photos || []).length;
-      add.disabled = pickFile.disabled = left <= 0;
-    }
-    function addFiles(files) {
-      var list = Array.prototype.slice.call(files || [], 0, Math.max(0, PHOTO_PER_QUESTION - (cur().photos || []).length));
-      if (!list.length) return;
-      if (!c.online) { note.textContent = 'You are offline. Photos need a connection to be saved. Your typed answer is still saved on this phone.'; return; }
-      note.textContent = 'Preparing ' + list.length + ' photo' + (list.length > 1 ? 's' : '') + '…';
-      c.localPhotos = c.localPhotos || {};
-      list.reduce(function (chain, file) {
-        return chain.then(function () {
-          var id = randomId(), blobRef;
-          return shrinkPhoto(file).then(function (blob) { blobRef = blob; return sha256Hex(blob); }).then(function (sha) {
-            note.textContent = 'Uploading…';
-            return c.call(function () { return c.svc.photos.sign(a.assignment.id, [{ id: id, size: blobRef.size, contentType: 'image/jpeg', sha256: sha }]); });
-          }).then(function (signed) { return c.svc.photos.put(signed.uploads[0], blobRef); })
-            .then(function () { return c.call(function () { return c.svc.photos.verify(a.assignment.id, [id]); }); })
-            .then(function () {
-              c.localPhotos[id] = global.URL.createObjectURL(blobRef); c.objectUrls.push(c.localPhotos[id]);
-              var v = cur(); set({ text: v.text || '', photos: (v.photos || []).concat(id) }); paint();
-            });
-        });
-      }, Promise.resolve()).then(function () { note.textContent = ''; }).catch(function (e) {
-        note.textContent = (e && e.code === 'limit') ? 'You can add up to 16 photos to one homework.' : (e && e.message ? classify(e).message : 'A photo could not be saved. Try again.');
-      });
-    }
-    var pickFile = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'tmhw-file', hidden: true });
-    var camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'tmhw-file', hidden: true });
-    pickFile.addEventListener('change', function () { addFiles(pickFile.files); pickFile.value = ''; });
-    camera.addEventListener('change', function () { addFiles(camera.files); camera.value = ''; });
-    var add = h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: function () { camera.click(); } }, 'Take a photo of your working');
-    var choose = h('button', { class: 'tmhw-btn tmhw-btn-ghost tmhw-btn-sm', type: 'button', onclick: function () { pickFile.click(); } }, 'Choose from gallery');
-    wrap.appendChild(h('div', { class: 'tmhw-row tmhw-photobar' }, add, choose, pickFile, camera));
-    wrap.appendChild(strip); wrap.appendChild(note); paint();
-    return wrap;
   }
 
   var BUILTIN = {
     multiple_choice: function (q, i, get, set) {
       return h('div', { class: 'tmhw-choices', role: 'radiogroup' }, (q.options || []).map(function (o, k) {
-        return choice('radio', 'q' + i, o, get() === k, function (on) { if (on) set(k); }, q.optionsContent && q.optionsContent[k]);
+        return choice('radio', 'q' + i, o, get() === k, function (on) { if (on) set(k); });
       }));
     },
     multiple_select: function (q, i, get, set) {
@@ -1401,7 +1194,7 @@
           var cur = (get() || []).slice(), at = cur.indexOf(k);
           if (on && at < 0) cur.push(k); if (!on && at >= 0) cur.splice(at, 1);
           set(cur.sort(function (x, y) { return x - y; }));
-        }, q.optionsContent && q.optionsContent[k]);
+        });
       }));
     },
     true_false: function (q, i, get, set) {
@@ -1412,9 +1205,8 @@
     short_answer: function (q, i, get, set) { return textInput(false, i, get, set); },
     fill_blank: function (q, i, get, set) { return textInput(false, i, get, set, { placeholder: 'Type the missing words' }); },
     long_answer: function (q, i, get, set) { return textInput(true, i, get, set); },
-    paper_question: function (q, i, get, set, c) { return paperAnswerNode(q, i, get, set, c); },
     numerical: function (q, i, get, set) {
-      return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }), q.unit ? h('span', { class: 'tmhw-unit', mathText: q.unit, mathContent: q.unitContent }) : null);
+      return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }), q.unit ? h('span', { class: 'tmhw-unit', text: q.unit }) : null);
     },
     matching: function (q, i, get, set) {
       var cur = (get() || []).slice();
@@ -1424,7 +1216,7 @@
         sel.appendChild(h('option', { value: '-1', text: 'Choose…' }));
         (q.right || []).forEach(function (r, n) { sel.appendChild(h('option', { value: String(n), text: r, selected: cur[k] === n })); });
         sel.addEventListener('change', function () { cur[k] = Number(sel.value); set(cur.slice()); });
-        return h('div', { class: 'tmhw-match-row' }, h('span', { mathText: l, mathContent: q.leftContent && q.leftContent[k] }), sel);
+        return h('div', { class: 'tmhw-match-row' }, h('span', { text: l }), sel);
       }));
     },
     ordering: function (q, i, get, set, c) {
@@ -1435,7 +1227,7 @@
         clear(wrap);
         var ul = h('ol', { class: 'tmhw-order-list' });
         order.forEach(function (idx, pos) {
-          ul.appendChild(h('li', null, h('span', { mathText: items[idx], mathContent: q.itemsContent && q.itemsContent[idx] }),
+          ul.appendChild(h('li', null, h('span', { text: items[idx] }),
             h('span', { class: 'tmhw-order-btns' },
               h('button', { class: 'tmhw-icon', type: 'button', 'aria-label': 'Move up', disabled: pos === 0, onclick: function () { swap(pos, pos - 1); } }, '↑'),
               h('button', { class: 'tmhw-icon', type: 'button', 'aria-label': 'Move down', disabled: pos === order.length - 1, onclick: function () { swap(pos, pos + 1); } }, '↓'))));
@@ -1500,7 +1292,7 @@
     var v = a.version, snapshot = clone(a.answers), base = a.baseRevision;
     c.setSave('syncing');
     return c.persistLocal().then(function () {
-      return c.call(function () { return c.svc.submissions.saveDraft(a.id, { baseRevision: base, assignmentRevision: a.assignment.revision || 0, answers: snapshot, contentBlocks: structuredAnswerContent(a.assignment, snapshot) }); });
+      return c.call(function () { return c.svc.submissions.saveDraft(a.id, { baseRevision: base, assignmentRevision: a.assignment.revision || 0, answers: snapshot }); });
     }).then(function (res) {
       if (c.attempt !== a) return;
       a.syncing = false; a.retries = 0;
@@ -1591,8 +1383,7 @@
     c.cancel('sync');
     // The id is created once and saved BEFORE anything is sent, so every retry reuses it.
     var rec = (a.sub && a.sub.state === 'failed' && a.sub.retryable) ? a.sub : null;
-    rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), contentBlocks: structuredAnswerContent(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
-    if (!rec.contentBlocks || !Object.keys(rec.contentBlocks).length) rec.contentBlocks = structuredAnswerContent(a.assignment, rec.answers);
+    rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
     rec.state = 'pending'; delete rec.message;
     a.sub = rec;
     c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
@@ -1624,7 +1415,7 @@
         if (found === undefined) return retryLater(true);      // could not even ask: still unknown
         rec.state = 'sending'; rec.sent = true; c.paintViewer();
         return c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
-          return c.call(function () { return c.svc.submissions.submit(a.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks && Object.keys(rec.contentBlocks).length ? rec.contentBlocks : structuredAnswerContent(a.assignment, rec.answers) }); });
+          return c.call(function () { return c.svc.submissions.submit(a.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers }); });
         }).then(confirm, function (err) {
           if (err.stale) throw err;
           var info = classify(err);
@@ -1679,7 +1470,7 @@
     rec.state = 'unknown';
     return c.call(function () { return c.svc.submissions.getSubmission(shell.id, rec.submissionId); }).then(function (found) {
       if (found && found.submissionId) return found;
-      return c.call(function () { return c.svc.submissions.submit(shell.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers, contentBlocks: rec.contentBlocks && Object.keys(rec.contentBlocks).length ? rec.contentBlocks : structuredAnswerContent(shell.assignment, rec.answers) }); });
+      return c.call(function () { return c.svc.submissions.submit(shell.id, { submissionId: rec.submissionId, assignmentRevision: rec.assignmentRevision, answers: rec.answers }); });
     }).then(function (receipt) {
       if (g !== c.generation) return;
       c.state.subs[shell.id] = { assignmentId: shell.id, submissionId: receipt.submissionId || rec.submissionId, receivedAt: receipt.receivedAt, status: receipt.status || 'submitted', late: !!receipt.late };
