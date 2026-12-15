@@ -230,3 +230,10 @@ textarea.tmhw-input{resize:vertical;min-height:120px}
 .tmhw-photo-error{margin:0;color:var(--bad);font-size:.82rem}
 
 .tmhw-photo-remove{border:0;background:transparent;color:var(--bad);font:inherit;font-size:.78rem;font-weight:700;cursor:pointer;padding:5px}
+
+/* Handwritten photo rows: keep labels readable on narrow phone screens. */
+.tmhw-photo-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;min-width:0}
+.tmhw-photo-item>.tmhw-photo-thumb{grid-column:1/-1;grid-row:1;width:min(100%,220px);height:auto;max-height:220px;object-fit:contain;justify-self:start}
+.tmhw-photo-item>span:first-of-type{grid-column:1;grid-row:2;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.4}
+.tmhw-photo-item>.tmhw-photo-status{grid-column:1;grid-row:3;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.4}
+.tmhw-photo-item>.tmhw-photo-remove{grid-column:2;grid-row:2/4;align-self:center;white-space:nowrap}

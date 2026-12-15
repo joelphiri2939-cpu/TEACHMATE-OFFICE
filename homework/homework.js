@@ -1716,6 +1716,45 @@
         if (timer !== null) global.clearTimeout(timer);
       }
     }
+    async function uploadPhotoBytes(assignmentId, photoId, blob, hash) {
+      ready();
+      var user = auth.currentUser;
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = controller ? global.setTimeout(function () { controller.abort(); }, 45000) : null;
+      var path = '/homework/answer-photos/upload?assignmentId=' + encodeURIComponent(String(assignmentId)) +
+        '&photoId=' + encodeURIComponent(String(photoId)) + '&sha256=' + encodeURIComponent(String(hash));
+      try {
+        async function send(forceRefresh) {
+          var token = await user.getIdToken(!!forceRefresh);
+          var init = {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', 'Content-Type': blob.type },
+            body: blob, credentials: 'omit', cache: 'no-store'
+          };
+          if (controller) init.signal = controller.signal;
+          return fetcher(baseUrl + path, init);
+        }
+        var response;
+        try {
+          response = await send(false);
+          if (response.status === 401) response = await send(true);
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw fail('timeout', 'The photo upload took too long. Your saved answers are still on this device.');
+          if (e && e.code) throw e;
+          throw fail('network', 'Could not reach the homework service to upload the photo.', { cause: e });
+        }
+        var raw = await response.text(), data = {};
+        if (raw) {
+          try { data = JSON.parse(raw); }
+          catch (_) { throw fail('invalid_response', 'The homework service returned an unreadable photo-upload response.'); }
+        }
+        if (!response.ok) throw serverError(response, data);
+        return data;
+      } finally {
+        if (timer !== null) global.clearTimeout(timer);
+      }
+    }
+
     async function getResource(assignmentId, resourceId) {
       if (typeof getAssignment !== 'function') throw fail('not_configured', 'The published-assignment reader has not been connected.');
       var assignment = await getAssignment(assignmentId);
@@ -1787,16 +1826,11 @@
         if (!global.crypto || !global.crypto.subtle) throw fail('integrity_unavailable', 'This browser cannot verify the photo upload.');
         var digest = await global.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
         var hash = Array.prototype.map.call(new Uint8Array(digest), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-        var signed = await call('POST', '/homework/answer-photos/sign', { assignmentId: String(assignmentId), photos: [{ id: String(photoId), size: blob.size, contentType: blob.type, sha256: hash }] });
-        var target = (signed.uploads || []).find(function (item) { return item.id === photoId; });
-        if (!target || !target.url) throw fail('invalid_response', 'The service did not provide a photo upload address.');
-        await new Promise(function (resolve, reject) {
-          var xhr = new global.XMLHttpRequest(); xhr.open(target.method || 'PUT', target.url);
-          Object.keys(target.headers || {}).forEach(function (name) { xhr.setRequestHeader(name, target.headers[name]); });
-          xhr.onload = function () { if (xhr.status >= 200 && xhr.status < 300) resolve(); else reject(fail('storage', 'The photo store rejected the upload (' + xhr.status + ').')); };
-          xhr.onerror = function () { reject(fail('network', 'The connection dropped while uploading your photo.')); };
-          xhr.onabort = function () { reject(fail('network', 'The photo upload was cancelled.')); }; xhr.send(blob);
-        });
+        var registered = await call('POST', '/homework/answer-photos/sign', { assignmentId: String(assignmentId), photos: [{ id: String(photoId), size: blob.size, contentType: blob.type, sha256: hash }] });
+        if (!registered || !Array.isArray(registered.registered) || registered.registered.indexOf(String(photoId)) < 0) {
+          throw fail('invalid_response', 'The homework service did not register this photo.');
+        }
+        await uploadPhotoBytes(assignmentId, photoId, blob, hash);
         await call('POST', '/homework/answer-photos/verify', { assignmentId: String(assignmentId), photoIds: [String(photoId)] });
         return { photoId: photoId, verified: true };
       },
