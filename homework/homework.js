@@ -230,10 +230,14 @@
       case 'true_false': return v === 'true' || v === 'false';
       case 'matching': return Array.isArray(v) && v.length === (q.left || []).length && v.every(function (x) { return typeof x === 'number' && x >= 0; });
       case 'ordering': return Array.isArray(v) && v.length === (q.items || []).length;
-      default: return typeof v === 'string' && norm(v) !== '';
+      default:
+        if (v && typeof v === 'object' && !Array.isArray(v)) return norm(v.text || '') !== '' || (Array.isArray(v.photos) && v.photos.length > 0);
+        return typeof v === 'string' && norm(v) !== '';
     }
   }
-  function cleanAnswers(assignment, answers) {   // drop anything that is not a valid shape for its question
+  var PHOTO_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+  var PHOTO_QUESTION_TYPES = { short_answer: true, long_answer: true, fill_blank: true, numerical: true, paper_question: true };
+  function cleanAnswers(assignment, answers) {
     var out = {};
     (assignment.questions || []).forEach(function (q, i) {
       var v = answers && answers[String(i)];
@@ -242,6 +246,11 @@
       else if (q.type === 'multiple_select' && Array.isArray(v)) out[i] = v.filter(function (x) { return typeof x === 'number'; });
       else if ((q.type === 'matching' || q.type === 'ordering') && Array.isArray(v)) out[i] = v.filter(function (x) { return typeof x === 'number'; });
       else if (typeof v === 'string') out[i] = v.slice(0, 20000);
+      else if (PHOTO_QUESTION_TYPES[q.type] && v && typeof v === 'object' && !Array.isArray(v)) {
+        var text = typeof v.text === 'string' ? v.text.slice(0, 20000) : '';
+        var photos = Array.isArray(v.photos) ? v.photos.filter(function (id) { return typeof id === 'string' && PHOTO_ID_PATTERN.test(id); }).slice(0, 4) : [];
+        if (text || photos.length) out[i] = { text: text, photos: Array.from(new Set(photos)) };
+      }
     });
     return out;
   }
@@ -838,7 +847,7 @@
       var assignment = r[0], local = r[1], pending = r[2], remote = r[3];
       c.releaseUrls();
       var a = c.attempt = {
-        assignment: assignment, id: id, answers: {}, baseRevision: 0, dirty: false, version: 0, syncedVersion: 0,
+        assignment: assignment, id: id, answers: {}, uploadedPhotoIds: local && Array.isArray(local.uploadedPhotoIds) ? local.uploadedPhotoIds.slice() : [], baseRevision: 0, dirty: false, version: 0, syncedVersion: 0,
         syncing: false, retries: 0, save: 'idle', conflict: null, saveMsg: '', sub: pending || null, locked: false, remoteKnown: remote !== undefined
       };
       var sub = c.state.subs[id];
@@ -1119,7 +1128,7 @@
           h('span', { class: 'tmhw-rq-marks' + (full ? ' is-full' : ''), text: (q.awarded == null ? '–' : q.awarded) + ' / ' + q.maxMarks })),
         q.prompt ? h('p', { class: 'tmhw-rq-prompt tmhw-text', text: q.prompt, dataset: { notationPrompt: 'true' } }) : null,
         h('div', { class: 'tmhw-rq-label', text: 'Your answer' }),
-        h('div', { class: 'tmhw-rq-answer tmhw-text', text: q.answerText || 'No answer given', dataset: { notationAnswer: 'true' } }),
+        h('div', { class: 'tmhw-rq-answer tmhw-text', text: q.answerText || 'No answer given' }),
         q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', text: q.feedback })) : null,
         (q.parts || []).length ? h('div', { class: 'tmhw-result-parts' },
           h('strong', { text: 'Sub-question marks' }),
@@ -1132,8 +1141,7 @@
         q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', text: q.modelAnswer })) : null));
       var resultPrompt = wrap.lastChild && wrap.lastChild.querySelector('[data-notation-prompt]');
       if (resultPrompt && global.TMNotation) global.TMNotation.renderInto(resultPrompt, q.prompt || '');
-      var answerEl = wrap.lastChild && wrap.lastChild.querySelector('[data-notation-answer]');
-      if (answerEl && global.TMNotation) global.TMNotation.renderInto(answerEl, q.answerText || 'No answer given');
+      /* Returned answers are plain text; handwritten work is shown in the teacher marking workspace. */
     });
     return wrap;
   };
@@ -1189,7 +1197,7 @@
       c.log('render-question', e);
       fs.appendChild(h('p', { class: 'tmhw-notice tmhw-notice-error', text: 'This question could not be shown.' }));
     }
-    if (global.TMNotation && typeof global.TMNotation.enhanceAll === 'function') global.TMNotation.enhanceAll(c.root);
+    /* Student answer fields are plain text; no notation editor is attached to them. */
     fs.appendChild(h('p', { class: 'tmhw-error', id: 'tmhw-err' + i, role: 'alert', hidden: true }));
     return fs;
   };
@@ -1244,11 +1252,56 @@
     input.addEventListener('change', function () { onchange(input.checked); });
     return h('label', { class: 'tmhw-choice' }, input, h('span', { text: label }));
   }
-  function textInput(multiline, i, get, set, extra) {
+  function answerText(value) { return value && typeof value === 'object' && !Array.isArray(value) ? String(value.text || '') : (typeof value === 'string' ? value : ''); }
+  function answerPhotoIds(value) { return value && typeof value === 'object' && Array.isArray(value.photos) ? value.photos.slice() : []; }
+  function answerPhotoCount(answers) { return Object.keys(answers || {}).reduce(function (n, k) { return n + answerPhotoIds(answers[k]).length; }, 0); }
+  function photoAnswerControl(i, get, set, c) {
+    var wrap = h('div', { class: 'tmhw-photo-answer' });
+    var hint = h('p', { class: 'tmhw-photo-hint', text: 'For calculations or handwritten working, attach a clear photo. Up to 4 photos per question (3 MB each).' });
+    var picker = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, class: 'tmhw-photo-picker', 'aria-label': 'Add photos of handwritten working' });
+    var list = h('div', { class: 'tmhw-photo-list' });
+    function paint() {
+      clear(list);
+      answerPhotoIds(get()).forEach(function (id) {
+        var uploaded = c.attempt && (c.attempt.uploadedPhotoIds || []).indexOf(id) >= 0;
+        var row = h('div', { class: 'tmhw-photo-item' }, h('span', { text: 'Handwritten work · ' + id.slice(-6) }), h('span', { class: uploaded ? 'tmhw-photo-status is-ready' : 'tmhw-photo-status', text: uploaded ? 'Uploaded' : 'Saved · uploads before hand-in' }));
+        list.appendChild(row);
+        c.store.get('answer-photo:' + c.attempt.id + ':' + id).then(function (blob) { if (blob && row.isConnected) row.insertBefore(h('img', { class: 'tmhw-photo-thumb', src: c.urlFor(blob), alt: 'Photo of handwritten work' }), row.firstChild); });
+      });
+    }
+    picker.addEventListener('change', function () {
+      var files = Array.prototype.slice.call(picker.files || []); picker.value = '';
+      if (!files.length || !c.attempt) return;
+      var current = answerPhotoIds(get()), remaining = Math.min(4 - current.length, 16 - answerPhotoCount(c.attempt.answers));
+      if (remaining <= 0) { wrap.appendChild(h('p', { class: 'tmhw-photo-error', text: 'Photo limit reached: 4 per question and 16 per assignment.' })); return; }
+      files.slice(0, remaining).reduce(function (chain, file) {
+        return chain.then(function () {
+          if (!/^image\/(jpeg|png|webp)$/i.test(file.type || '')) throw new Error('Use a JPEG, PNG or WebP photo.');
+          if (!file.size || file.size > 3 * 1024 * 1024) throw new Error('Each photo must be 3 MB or smaller.');
+          var a = c.attempt, id = randomId('p_'), next = answerPhotoIds(get()).concat(id);
+          return c.store.put('answer-photo:' + a.id + ':' + id, file).then(function () {
+            set({ text: answerText(get()), photos: next }); paint();
+            if (c.svc.submissions && typeof c.svc.submissions.uploadAnswerPhoto === 'function') {
+              return c.call(function () { return c.svc.submissions.uploadAnswerPhoto(a.id, id, file); }).then(function () {
+                if (c.attempt !== a) return;
+                a.uploadedPhotoIds = (a.uploadedPhotoIds || []).concat(id); c.persistLocal(); c.syncSoon(250); paint();
+              }).catch(function (error) { if (c.attempt === a) wrap.appendChild(h('p', { class: 'tmhw-photo-error', text: (error && error.message) || 'Photo saved on this device; it will upload before hand-in.' })); });
+            }
+          });
+        });
+      }, Promise.resolve()).catch(function (error) { wrap.appendChild(h('p', { class: 'tmhw-photo-error', text: error && error.message ? error.message : 'A photo could not be added.' })); });
+    });
+    wrap.appendChild(h('label', { class: 'tmhw-photo-label' }, 'Add photo of calculations', picker)); wrap.appendChild(hint); wrap.appendChild(list); paint();
+    return wrap;
+  }
+  function textInput(multiline, i, get, set, extra, c) {
     var el = h(multiline ? 'textarea' : 'input', Object.assign({ class: 'tmhw-input', 'aria-labelledby': 'tmhw-q' + i, maxlength: multiline ? 20000 : 500 }, extra || {}));
-    if (multiline) { el.rows = 6; el.value = get() || ''; el.setAttribute('data-tm-notation', 'true'); } else el.value = get() || '';
-    el.addEventListener('input', function () { set(el.value); });
-    return el;
+    if (multiline) el.rows = 6;
+    el.value = answerText(get());
+    el.addEventListener('input', function () { var photos = answerPhotoIds(get()); set(photos.length ? { text: el.value, photos: photos } : el.value); });
+    var wrap = h('div', { class: 'tmhw-answer-editor' }, el);
+    if (c && PHOTO_QUESTION_TYPES[c.attempt.assignment.questions[i].type] && !c.attempt.locked) wrap.appendChild(photoAnswerControl(i, get, set, c));
+    return wrap;
   }
 
   var BUILTIN = {
@@ -1271,12 +1324,12 @@
         choice('radio', 'q' + i, 'True', get() === 'true', function (on) { if (on) set('true'); }),
         choice('radio', 'q' + i, 'False', get() === 'false', function (on) { if (on) set('false'); }));
     },
-    short_answer: function (q, i, get, set) { return textInput(false, i, get, set); },
-    fill_blank: function (q, i, get, set) { return textInput(false, i, get, set, { placeholder: 'Type the missing words' }); },
-    long_answer: function (q, i, get, set) { return textInput(true, i, get, set); },
-    paper_question: function (q, i, get, set) { return textInput(true, i, get, set, { placeholder: 'Write your answers here. Show all your working.' }); },
-    numerical: function (q, i, get, set) {
-      return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }), q.unit ? h('span', { class: 'tmhw-unit', text: q.unit }) : null);
+    short_answer: function (q, i, get, set, c) { return textInput(false, i, get, set, null, c); },
+    fill_blank: function (q, i, get, set, c) { return textInput(false, i, get, set, { placeholder: 'Type the missing words' }, c); },
+    long_answer: function (q, i, get, set, c) { return textInput(true, i, get, set, null, c); },
+    paper_question: function (q, i, get, set, c) { return textInput(true, i, get, set, { placeholder: 'Write your answers here. You may attach photos of your working.' }, c); },
+    numerical: function (q, i, get, set, c) {
+      return h('div', { class: 'tmhw-row' }, textInput(false, i, get, set, { inputmode: 'decimal', autocomplete: 'off', placeholder: 'Type a number' }, c), q.unit ? h('span', { class: 'tmhw-unit', text: q.unit }) : null);
     },
     matching: function (q, i, get, set) {
       var cur = (get() || []).slice();
@@ -1343,7 +1396,7 @@
     var c = this, a = c.attempt;
     if (!a || !c.store) return Promise.resolve();
     c.state.drafts[a.id] = Object.keys(a.answers).length > 0;
-    return c.store.put('draft:' + a.id, { answers: clone(a.answers), baseRevision: a.baseRevision, dirty: a.dirty, assignmentRevision: a.assignment.revision || 0, updatedAt: new Date().toISOString() });
+    return c.store.put('draft:' + a.id, { answers: clone(a.answers), uploadedPhotoIds: (a.uploadedPhotoIds || []).slice(), baseRevision: a.baseRevision, dirty: a.dirty, assignmentRevision: a.assignment.revision || 0, updatedAt: new Date().toISOString() });
   };
   P.flushLocalOnly = function () { try { if (this.attempt && this.attempt.dirty) this.persistLocal(); } catch (e) {} };
   P.flushNow = function () {
@@ -1446,20 +1499,43 @@
     var first = overlay.querySelector('button'); if (first) first.focus();
   };
 
+  P.ensureAnswerPhotosUploaded = function (a) {
+    var c = this, jobs = [];
+    Object.keys(a.answers || {}).forEach(function (key) {
+      answerPhotoIds(a.answers[key]).forEach(function (id) {
+        if ((a.uploadedPhotoIds || []).indexOf(id) >= 0) return;
+        jobs.push(function () {
+          return c.store.get('answer-photo:' + a.id + ':' + id).then(function (blob) {
+            if (blob) {
+              if (!c.svc.submissions || typeof c.svc.submissions.uploadAnswerPhoto !== 'function') throw new Error('Photo uploads are not available right now.');
+              return c.call(function () { return c.svc.submissions.uploadAnswerPhoto(a.id, id, blob); });
+            }
+            if (!c.svc.submissions || typeof c.svc.submissions.verifyAnswerPhotos !== 'function') throw new Error('A photo could not be verified. Please remove it and add it again.');
+            return c.call(function () { return c.svc.submissions.verifyAnswerPhotos(a.id, [id]); });
+          }).then(function () { a.uploadedPhotoIds = (a.uploadedPhotoIds || []).concat(id); });
+        });
+      });
+    });
+    return jobs.reduce(function (chain, job) { return chain.then(job); }, Promise.resolve()).then(function () { return c.persistLocal(); });
+  };
+
   P.beginSubmit = function () {
     var c = this, a = c.attempt;
     if (!a || a.submitting) return;
-    a.submitting = true;
-    c.cancel('sync');
-    // The id is created once and saved BEFORE anything is sent, so every retry reuses it.
-    var rec = (a.sub && a.sub.state === 'failed' && a.sub.retryable) ? a.sub : null;
-    rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
-    rec.state = 'pending'; delete rec.message;
-    a.sub = rec;
-    c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
-      a.submitting = false;
-      c.paintViewer();
-      c.resolveSubmission(a);
+    a.submitting = true; c.cancel('sync'); c.paintViewer();
+    c.ensureAnswerPhotosUploaded(a).then(function () {
+      if (c.attempt !== a) return;
+      var rec = (a.sub && a.sub.state === 'failed' && a.sub.retryable) ? a.sub : null;
+      rec = rec || { submissionId: randomId('s_'), assignmentId: a.id, assignmentRevision: a.assignment.revision || 0, answers: cleanAnswers(a.assignment, a.answers), state: 'pending', createdAt: new Date().toISOString() };
+      rec.state = 'pending'; delete rec.message; a.sub = rec;
+      return c.store.put('submission:' + a.id, clone(rec)).catch(function () {}).then(function () {
+        if (c.attempt !== a) return;
+        a.submitting = false; c.paintViewer(); c.resolveSubmission(a);
+      });
+    }).catch(function (error) {
+      if (c.attempt !== a) return;
+      a.submitting = false; c.paintViewer(); var info = classify(error);
+      c.body.insertBefore(h('p', { class: 'tmhw-notice tmhw-notice-error', role: 'alert', text: 'Your answers are saved, but a photo could not be uploaded. ' + info.message + ' Reconnect and try handing in again.' }), c.body.firstChild);
     });
   };
 
@@ -1690,6 +1766,26 @@
       health: function () { return call('GET', '/health'); },
       getResource: getResource,
       getDiagram: getDiagram,
+      uploadAnswerPhoto: async function (assignmentId, photoId, blob) {
+        if (!enableSubmissionEndpoint) throw fail('not_ready', 'Photo submission is not enabled on the homework service yet.');
+        if (!PHOTO_ID_PATTERN.test(String(photoId)) || !blob || !blob.size || blob.size > 3 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/i.test(blob.type || '')) throw fail('invalid', 'Choose a JPEG, PNG or WebP photo no larger than 3 MB.');
+        if (!global.crypto || !global.crypto.subtle) throw fail('integrity_unavailable', 'This browser cannot verify the photo upload.');
+        var digest = await global.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+        var hash = Array.prototype.map.call(new Uint8Array(digest), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        var signed = await call('POST', '/homework/answer-photos/sign', { assignmentId: String(assignmentId), photos: [{ id: String(photoId), size: blob.size, contentType: blob.type, sha256: hash }] });
+        var target = (signed.uploads || []).find(function (item) { return item.id === photoId; });
+        if (!target || !target.url) throw fail('invalid_response', 'The service did not provide a photo upload address.');
+        await new Promise(function (resolve, reject) {
+          var xhr = new global.XMLHttpRequest(); xhr.open(target.method || 'PUT', target.url);
+          Object.keys(target.headers || {}).forEach(function (name) { xhr.setRequestHeader(name, target.headers[name]); });
+          xhr.onload = function () { if (xhr.status >= 200 && xhr.status < 300) resolve(); else reject(fail('storage', 'The photo store rejected the upload (' + xhr.status + ').')); };
+          xhr.onerror = function () { reject(fail('network', 'The connection dropped while uploading your photo.')); };
+          xhr.onabort = function () { reject(fail('network', 'The photo upload was cancelled.')); }; xhr.send(blob);
+        });
+        await call('POST', '/homework/answer-photos/verify', { assignmentId: String(assignmentId), photoIds: [String(photoId)] });
+        return { photoId: photoId, verified: true };
+      },
+      verifyAnswerPhotos: function (assignmentId, photoIds) { return call('POST', '/homework/answer-photos/verify', { assignmentId: String(assignmentId), photoIds: photoIds }); },
       submit: submit
     });
   }
