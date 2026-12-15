@@ -219,7 +219,7 @@
   var TYPE_LABEL = {
     multiple_choice: 'Choose one', multiple_select: 'Choose all that apply', short_answer: 'Short answer',
     long_answer: 'Written response', true_false: 'True or false', fill_blank: 'Fill in the blank',
-    diagram: 'Diagram', matching: 'Matching', ordering: 'Put in order', numerical: 'Number'
+    diagram: 'Diagram', matching: 'Matching', ordering: 'Put in order', numerical: 'Number', paper_question: 'Past paper answer'
   };
 
   function isAnswered(q, v) {
