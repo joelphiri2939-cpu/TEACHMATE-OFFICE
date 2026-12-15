@@ -1074,6 +1074,14 @@
         h('div', { class: 'tmhw-rq-label', text: 'Your answer' }),
         h('div', { class: 'tmhw-rq-answer tmhw-text', text: q.answerText || 'No answer given' }),
         q.feedback ? h('div', { class: 'tmhw-rq-fb' }, h('strong', { text: 'Feedback: ' }), h('span', { class: 'tmhw-text', text: q.feedback })) : null,
+        (q.parts || []).length ? h('div', { class: 'tmhw-result-parts' },
+          h('strong', { text: 'Sub-question marks' }),
+          (q.parts || []).map(function (part, pi) {
+            var awarded = part.awarded == null ? '–' : part.awarded;
+            return h('div', { class: 'tmhw-result-part', key: 'part-' + pi },
+              h('span', { text: part.label || ('Part ' + String.fromCharCode(97 + pi)) }),
+              h('strong', { text: awarded + ' / ' + part.maxMarks + ' marks' }));
+          })) : null,
         q.modelAnswer ? h('div', { class: 'tmhw-rq-model' }, h('strong', { text: 'Model answer: ' }), h('span', { class: 'tmhw-text', text: q.modelAnswer })) : null));
     });
     return wrap;
