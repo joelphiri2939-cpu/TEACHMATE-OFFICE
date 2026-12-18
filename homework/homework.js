@@ -92,6 +92,22 @@
     for (var i = 2; i < arguments.length; i++) append(node, arguments[i]);
     return node;
   }
+  // Render teacher-authored instructions as safe, readable plain text.
+  // Decode HTML entities first, then remove markup without ever injecting HTML.
+  function instructionText(value) {
+    if (value == null) return '';
+    var decoder = document.createElement('textarea');
+    decoder.innerHTML = String(value);
+    var text = decoder.value;
+    text = text
+      .replace(/<\\s*(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\s*\\1\\s*>/gi, '')
+      .replace(/<\\s*br\\s*\\/?\\s*>/gi, '\\n')
+      .replace(/<\\s*\\/(?:div|p|li|h[1-6]|section|article|blockquote)\\s*>/gi, '\\n')
+      .replace(/<\\s*(?:div|p|li|h[1-6]|section|article|blockquote)\\b[^>]*>/gi, '')
+      .replace(/<\\/?[a-z][^>]*>/gi, '');
+    return text.replace(/\\r\\n?/g, '\\n').replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+  }
+
   function append(node, kid) {
     if (kid == null || kid === false) return;
     if (Array.isArray(kid)) { kid.forEach(function (k) { append(node, k); }); return; }
@@ -984,10 +1000,10 @@
         h('span', { text: 'Due ' + fmtDate(as.dueAt) }),
         as.estimatedMinutes ? h('span', { text: '≈ ' + as.estimatedMinutes + ' min' }) : null,
         as.totalMarks ? h('span', { text: as.totalMarks + ' marks' }) : null),
-      as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', text: as.lateNote }) : null,
-      as.instructions ? h('p', { class: 'tmhw-text', text: as.instructions }) : null,
-      as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', text: as.assessmentInstructions }) : null,
-      as.paperInstructions ? h('section', { class: 'tmhw-paper-instructions' }, h('strong', { text: 'Past paper instructions' }), h('p', { class: 'tmhw-text', text: as.paperInstructions })) : null,
+      as.allowLate && as.lateNote ? h('p', { class: 'tmhw-note', text: instructionText(as.lateNote) }) : null,
+      as.instructions ? h('p', { class: 'tmhw-text', text: instructionText(as.instructions) }) : null,
+      as.assessmentInstructions ? h('p', { class: 'tmhw-text tmhw-muted', text: instructionText(as.assessmentInstructions) }) : null,
+      as.paperInstructions ? h('section', { class: 'tmhw-paper-instructions' }, h('strong', { text: 'Past paper instructions' }), h('p', { class: 'tmhw-text', text: instructionText(as.paperInstructions) })) : null,
       paperNode(c, as),
       attachmentsNode(c, as)));
 
