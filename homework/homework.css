@@ -240,3 +240,9 @@ textarea.tmhw-input{resize:vertical;min-height:120px}
 .tmhw-photo-item>span:first-of-type{grid-column:1;grid-row:2;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.4}
 .tmhw-photo-item>.tmhw-photo-status{grid-column:1;grid-row:3;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.4}
 .tmhw-photo-item>.tmhw-photo-remove{grid-column:2;grid-row:2/4;align-self:center;white-space:nowrap}
+
+/* Past paper: the list of questions to answer */
+.tmhw .tmhw-paper-parts ul { list-style: none; margin: 6px 0 12px; padding: 0; }
+.tmhw .tmhw-paper-parts li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(0,0,0,.1); }
+.tmhw .tmhw-paper-parts li span { min-width: 0; overflow-wrap: anywhere; }
+.tmhw .tmhw-paper-parts p { margin: 4px 0 0; }
