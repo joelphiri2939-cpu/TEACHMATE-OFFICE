@@ -100,12 +100,12 @@
     decoder.innerHTML = String(value);
     var text = decoder.value;
     text = text
-      .replace(/<\\s*(script|style)\\b[^>]*>[\\s\\S]*?<\\/\\s*\\1\\s*>/gi, '')
-      .replace(/<\\s*br\\s*\\/?\\s*>/gi, '\\n')
-      .replace(/<\\s*\\/(?:div|p|li|h[1-6]|section|article|blockquote)\\s*>/gi, '\\n')
-      .replace(/<\\s*(?:div|p|li|h[1-6]|section|article|blockquote)\\b[^>]*>/gi, '')
-      .replace(/<\\/?[a-z][^>]*>/gi, '');
-    return text.replace(/\\r\\n?/g, '\\n').replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+      .replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
+      .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+      .replace(/<\s*\/(?:div|p|li|h[1-6]|section|article|blockquote)\s*>/gi, '\n')
+      .replace(/<\s*(?:div|p|li|h[1-6]|section|article|blockquote)\b[^>]*>/gi, '')
+      .replace(/<\/?[a-z][^>]*>/gi, '');
+    return text.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   function append(node, kid) {
