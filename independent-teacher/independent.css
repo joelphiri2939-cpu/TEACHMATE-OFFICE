@@ -1,0 +1,43 @@
+/* TeachMate Office — students joining an independent teacher. Scoped to #view-independent. */
+#view-independent { color: var(--ink); }
+#view-independent .ind-stack { display: grid; gap: 12px; }
+#view-independent .ind-card { display: grid; gap: 10px; padding: 0; background: none; border: 0; }
+#view-independent .ind-stack > .ind-card { padding: 14px; background: #fff; border: 1px solid var(--rule); border-radius: 12px; }
+#view-independent h2 { font: 700 1.35rem/1.2 var(--serif); margin: 0; text-align: left; }
+#view-independent h3 { font: 700 1.05rem/1.3 var(--serif); margin: 0; }
+#view-independent p { margin: 0; }
+#view-independent .ind-lead, #view-independent .ind-muted { color: var(--ink2); }
+#view-independent .ind-eyebrow { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--green); }
+#view-independent .ind-label { font-size: .85rem; font-weight: 700; color: var(--ink2); }
+#view-independent .ind-error { color: var(--err); }
+#view-independent .ind-error:empty { display: none; }
+#view-independent .ind-warn { background: var(--warn-bg); color: var(--warn); padding: 8px 10px; border-radius: 8px; }
+#view-independent .ind-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+#view-independent .ind-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#view-independent .ind-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--green-d); background: #fff; color: var(--green-d); font-weight: 700; cursor: pointer; touch-action: manipulation; }
+#view-independent .ind-btn-primary { background: var(--green); color: #fff; }
+#view-independent .ind-btn:disabled { opacity: .6; cursor: wait; }
+#view-independent .ind-link { background: none; border: 0; color: var(--green-d); text-decoration: underline; min-height: 40px; padding: 0; cursor: pointer; justify-self: start; }
+#view-independent .ind-field { display: grid; gap: 4px; }
+#view-independent .ind-field span { font-size: .85rem; font-weight: 700; color: var(--ink2); }
+#view-independent .ind-field small { color: var(--ink2); }
+#view-independent input { width: 100%; min-height: 46px; padding: 10px 12px; border: 1.5px solid #9db3a6; border-radius: 10px; background: #fff; }
+#view-independent .ind-code-input { font: 700 1.3rem/1.2 ui-monospace, Menlo, monospace; letter-spacing: .08em; text-align: center; }
+#view-independent .ind-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 2px solid var(--rule); }
+#view-independent .ind-tab { background: none; border: 0; min-height: 44px; font-weight: 700; color: var(--ink2); border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
+#view-independent .ind-tab.is-on { color: var(--green-d); border-bottom-color: var(--green); }
+#view-independent .ind-classes { display: grid; gap: 8px; }
+#view-independent .ind-class { display: grid; gap: 2px; text-align: left; padding: 12px; border: 1.5px solid #9db3a6; border-radius: 10px; background: #fff; cursor: pointer; min-height: 56px; }
+#view-independent .ind-class.is-on { border-color: var(--green); background: var(--ok-bg); }
+#view-independent .ind-class span { color: var(--ink2); font-size: .85rem; }
+#view-independent .ind-class-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--rule); }
+#view-independent .ind-pill { margin-left: 8px; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #eef2ee; }
+#view-independent .ind-pill-active { background: var(--ok-bg); color: var(--ok); }
+#view-independent .ind-pill-pending { background: var(--warn-bg); color: var(--warn); }
+#view-independent .ind-pill-rejected { background: var(--err-bg); color: var(--err); }
+#view-independent .ind-empty { text-align: center; padding: 22px 12px; color: var(--ink2); }
+#view-independent .ind-hw-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ind-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #13241d; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 100001; max-width: 90vw; }
+.ind-toast.is-error { background: #a3271a; }
+#view-independent .ind-stack > *, #view-independent .ind-hw { min-width: 0; max-width: 100%; }
+#view-independent .ind-stack { grid-template-columns: minmax(0, 1fr); }
