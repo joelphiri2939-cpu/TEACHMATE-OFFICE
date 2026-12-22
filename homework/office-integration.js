@@ -322,7 +322,9 @@ import { createHomeworkIdentity } from './homework-identity.js';
     open,
     isOpen: () => opened,
     renderUrl: RENDER_URL,
-    identity: identityManager
+    identity: identityManager,
+    // Used by the independent-teacher student screens so both kinds of student see assignments the same way.
+    upgrade: Object.freeze({ assignment: upgradeLegacyAssignment, draft: upgradeLegacyDraft, result: upgradeLegacyResult })
   });
   global.dispatchEvent(new Event('tm-office-homework-ready'));
 })(window);
