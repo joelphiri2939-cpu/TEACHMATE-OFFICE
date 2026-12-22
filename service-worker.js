@@ -2,7 +2,7 @@
 // Pages: network-first (so security fixes and new versions arrive straight away), cached copy when offline.
 // Static files: cache-first. Firebase / Firestore / payments are never intercepted.
 
-const CACHE_VERSION = 'tm-portal-v37';
+const CACHE_VERSION = 'tm-portal-v38';
 const CACHE_NAME = `${CACHE_VERSION}-shell`;
 
 const APP_SHELL = [
@@ -18,6 +18,12 @@ const APP_SHELL = [
   './homework/math_editor.js',
   './homework/homework-identity.js',
   './homework/office-integration.js',
+  './independent-teacher/independent.css',
+  './independent-teacher/independent-teacher.js',
+  './independent-teacher/student-registration.js',
+  './independent-teacher/teacher-lookup.js',
+  './independent-teacher/student-dashboard.js',
+  './independent-teacher/independent-homework.js',
   // shared mathematics layer (lives in the TeachMate teacher app repository, same GitHub Pages origin)
   'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.js',
   'https://joelphiri2939-cpu.github.io/TE/homework/Paper/paper-viewer.css',
