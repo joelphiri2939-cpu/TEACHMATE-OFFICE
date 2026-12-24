@@ -49,6 +49,12 @@ async function api(path, { method = 'GET', body, authed = true, headers = {} } =
   try {
     res = await send(false);
     if (res.status === 401 && authed && auth.currentUser) res = await send(true);
+    // Reading is safe to repeat: if the server is busy or asks us to slow down, wait a moment and ask again (up to twice).
+    for (let attempt = 0; method === 'GET' && attempt < 2 && [429, 502, 503, 504].includes(res.status); attempt += 1) {
+      const wait = Math.min(8, Number(res.headers.get('Retry-After')) || (attempt + 1) * 2);
+      await new Promise(r => setTimeout(r, wait * 1000 + Math.random() * 600));
+      res = await send(false);
+    }
   } catch (e) {
     if (e && e.code) throw e;
     throw fail({ code: 'network', error: 'Could not reach TeachMate. Check your connection and try again.' });
